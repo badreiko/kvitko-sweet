@@ -7,6 +7,7 @@ import {
     addDoc,
     updateDoc,
     deleteDoc,
+    deleteField,
     query,
     orderBy
 } from 'firebase/firestore';
@@ -41,6 +42,7 @@ export interface Store {
 
 // Константы для коллекции
 const STORES_COLLECTION = 'stores';
+const OPTIONAL_STORE_FIELDS = ['email', 'description'] as const satisfies readonly (keyof Store)[];
 
 // Получение всех магазинов
 export const getAllStores = async (): Promise<Store[]> => {
@@ -123,8 +125,15 @@ export const addStore = async (store: Omit<Store, 'id' | 'createdAt'>): Promise<
 export const updateStore = async (id: string, store: Partial<Store>): Promise<void> => {
     try {
         const docRef = doc(db, STORES_COLLECTION, id);
+        const payload: Record<string, unknown> = { ...store };
+        // undefined игнорируется из-за ignoreUndefinedProperties, поэтому для очистки нужен deleteField.
+        for (const field of OPTIONAL_STORE_FIELDS) {
+            if (Object.prototype.hasOwnProperty.call(store, field) && (store[field] === undefined || store[field] === '')) {
+                payload[field] = deleteField();
+            }
+        }
         await updateDoc(docRef, {
-            ...store,
+            ...payload,
             updatedAt: new Date()
         });
     } catch (error) {

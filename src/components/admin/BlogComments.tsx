@@ -23,18 +23,19 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { ru } from "date-fns/locale";
+import { cs } from "date-fns/locale";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import {
   getAllBlogComments,
-  getCommentsByStatus,
   updateCommentStatus,
   replyToComment,
   CommentStatus,
   BlogComment as BlogCommentType
 } from "@/firebase/services/blogCommentService";
+
+import { getAllPosts } from "@/firebase/services/blogService";
 
 // Дополнительный интерфейс для отображения комментария с заголовком поста
 interface BlogCommentWithPost extends BlogCommentType {
@@ -50,12 +51,12 @@ const BlogComments: FC = () => {
   const [isReplyDialogOpen, setIsReplyDialogOpen] = useState(false);
   const [currentComment, setCurrentComment] = useState<BlogCommentWithPost | null>(null);
   const [replyContent, setReplyContent] = useState("");
-  const [stats, setStats] = useState({
-    total: 0,
-    pending: 0,
-    approved: 0,
-    rejected: 0
-  });
+  const stats = {
+    total: comments.length,
+    pending: comments.filter(c => c.status === CommentStatus.PENDING).length,
+    approved: comments.filter(c => c.status === CommentStatus.APPROVED).length,
+    rejected: comments.filter(c => c.status === CommentStatus.REJECTED).length
+  };
 
   // Загрузка комментариев
   useEffect(() => {
@@ -63,49 +64,27 @@ const BlogComments: FC = () => {
       try {
         setLoading(true);
 
-        // Получаем комментарии в зависимости от фильтра
-        let commentsData;
-        if (statusFilter === "all") {
-          commentsData = await getAllBlogComments();
-        } else {
-          commentsData = await getCommentsByStatus(statusFilter as CommentStatus);
-        }
-
-        // Добавляем заголовки постов (в реальном приложении нужно будет получить их из БД)
-        // Временная имитация для демонстрации
-        const postTitles: Record<string, string> = {
-          "post1": "Как выбрать идеальный букет для свидания",
-          "post2": "Уход за комнатными растениями в зимний период",
-          "post3": "Тренды флористики 2023 года",
-          "post4": "Подготовка к свадебному сезону: выбор цветов",
-          "post5": "Язык цветов: что означают разные виды и цвета"
-        };
+        const [commentsData, posts] = await Promise.all([getAllBlogComments(), getAllPosts()]);
+        const postTitles = Object.fromEntries(posts.map(post => [post.id, post.title]));
 
         // Преобразуем данные и добавляем заголовки постов
         const commentsWithPostTitles = commentsData.map(comment => ({
           ...comment,
-          postTitle: postTitles[comment.postId] || "Неизвестный пост"
+          postTitle: postTitles[comment.postId] || "Neznámý článek"
         }));
 
         setComments(commentsWithPostTitles);
 
-        // Сбор статистики
-        const total = commentsData.length;
-        const pending = commentsData.filter(c => c.status === CommentStatus.PENDING).length;
-        const approved = commentsData.filter(c => c.status === CommentStatus.APPROVED).length;
-        const rejected = commentsData.filter(c => c.status === CommentStatus.REJECTED).length;
-
-        setStats({ total, pending, approved, rejected });
       } catch (error) {
         console.error("Error fetching comments:", error);
-        toast.error("Ошибка при загрузке комментариев");
+        toast.error("Nepodařilo se načíst komentáře");
       } finally {
         setLoading(false);
       }
     };
 
     fetchComments();
-  }, [statusFilter]);
+  }, []);
 
   // Фильтрация комментариев
   const filteredComments = comments.filter(comment => {
@@ -153,10 +132,10 @@ const BlogComments: FC = () => {
       ));
 
       setIsReplyDialogOpen(false);
-      toast.success("Ответ сохранен");
+      toast.success("Odpověď byla uložena");
     } catch (error) {
       console.error("Error saving reply:", error);
-      toast.error("Ошибка при сохранении ответа");
+      toast.error("Nepodařilo se uložit odpověď");
     }
   };
 
@@ -173,39 +152,23 @@ const BlogComments: FC = () => {
           : comment
       ));
 
-      // Обновляем статистику
-      const newStats = { ...stats };
-
-      // Сначала уменьшаем счетчик старого статуса
-      const oldStatus = comments.find(c => c.id === id)?.status;
-      if (oldStatus === CommentStatus.PENDING) newStats.pending--;
-      else if (oldStatus === CommentStatus.APPROVED) newStats.approved--;
-      else if (oldStatus === CommentStatus.REJECTED) newStats.rejected--;
-
-      // Затем увеличиваем счетчик нового статуса
-      if (status === CommentStatus.PENDING) newStats.pending++;
-      else if (status === CommentStatus.APPROVED) newStats.approved++;
-      else if (status === CommentStatus.REJECTED) newStats.rejected++;
-
-      setStats(newStats);
-
       const statusText =
         status === CommentStatus.APPROVED
-          ? "одобрен"
+          ? "schválen"
           : status === CommentStatus.REJECTED
-            ? "отклонен"
-            : "ожидает проверки";
+            ? "zamítnut"
+            : "čeká na kontrolu";
 
-      toast.success(`Комментарий ${statusText}`);
+      toast.success(status === CommentStatus.PENDING ? "Komentář čeká na kontrolu" : `Komentář byl ${statusText}`);
     } catch (error) {
       console.error("Error updating comment status:", error);
-      toast.error("Ошибка при изменении статуса комментария");
+      toast.error("Nepodařilo se změnit stav komentáře");
     }
   };
 
   // Форматирование даты
   const formatDate = (date: Date) => {
-    return format(date, "d MMMM yyyy", { locale: ru });
+    return format(date, "d MMMM yyyy", { locale: cs });
   };
 
   // Получение цвета бейджа в зависимости от статуса
@@ -226,11 +189,11 @@ const BlogComments: FC = () => {
   const getStatusText = (status: string) => {
     switch (status) {
       case "approved":
-        return "Одобрен";
+        return "Schválen";
       case "rejected":
-        return "Отклонен";
+        return "Zamítnut";
       case "pending":
-        return "На проверке";
+        return "Ke kontrole";
       default:
         return status;
     }
@@ -240,9 +203,9 @@ const BlogComments: FC = () => {
     <AdminLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Управление комментариями</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Správa komentářů</h1>
           <p className="text-muted-foreground mt-2">
-            Модерация и управление комментариями пользователей в блоге
+            Moderování a správa komentářů na blogu
           </p>
         </div>
 
@@ -252,7 +215,7 @@ const BlogComments: FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Всего комментариев</CardTitle>
+              <CardTitle className="text-sm font-medium">Celkem komentářů</CardTitle>
               <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
                 <MessageSquare className="h-4 w-4 text-primary" />
               </div>
@@ -264,7 +227,7 @@ const BlogComments: FC = () => {
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">На проверке</CardTitle>
+              <CardTitle className="text-sm font-medium">Ke kontrole</CardTitle>
               <div className="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center">
                 <AlertTriangle className="h-4 w-4 text-yellow-600" />
               </div>
@@ -272,14 +235,14 @@ const BlogComments: FC = () => {
             <CardContent>
               <div className="text-2xl font-bold">{stats.pending}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                Ожидают модерации
+                Čekají na schválení
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Одобренные</CardTitle>
+              <CardTitle className="text-sm font-medium">Schválené</CardTitle>
               <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center">
                 <Check className="h-4 w-4 text-green-600" />
               </div>
@@ -287,14 +250,14 @@ const BlogComments: FC = () => {
             <CardContent>
               <div className="text-2xl font-bold">{stats.approved}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                Опубликованы на сайте
+                Zveřejněné na webu
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Отклоненные</CardTitle>
+              <CardTitle className="text-sm font-medium">Zamítnuté</CardTitle>
               <div className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center">
                 <X className="h-4 w-4 text-red-600" />
               </div>
@@ -302,7 +265,7 @@ const BlogComments: FC = () => {
             <CardContent>
               <div className="text-2xl font-bold">{stats.rejected}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                Не прошли модерацию
+                Nebyly schváleny
               </p>
             </CardContent>
           </Card>
@@ -311,15 +274,15 @@ const BlogComments: FC = () => {
         <Card className="w-full">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle>Список комментариев</CardTitle>
-              <CardDescription>Управляйте комментариями пользователей в блоге</CardDescription>
+              <CardTitle>Seznam komentářů</CardTitle>
+              <CardDescription>Spravujte komentáře uživatelů na blogu</CardDescription>
             </div>
             <div className="flex items-center space-x-2">
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
                   type="search"
-                  placeholder="Поиск комментариев..."
+                  placeholder="Hledat komentáře…"
                   className="w-[200px] pl-8 md:w-[300px]"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -332,10 +295,10 @@ const BlogComments: FC = () => {
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                 >
-                  <option value="all">Все статусы</option>
-                  <option value="pending">На проверке</option>
-                  <option value="approved">Одобренные</option>
-                  <option value="rejected">Отклоненные</option>
+                  <option value="all">Všechny stavy</option>
+                  <option value="pending">Ke kontrole</option>
+                  <option value="approved">Schválené</option>
+                  <option value="rejected">Zamítnuté</option>
                 </select>
               </div>
             </div>
@@ -344,18 +307,18 @@ const BlogComments: FC = () => {
             {loading ? (
               <div className="flex justify-center items-center h-64">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <span className="ml-2">Загрузка комментариев...</span>
+                <span className="ml-2">Načítání komentářů…</span>
               </div>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Автор</TableHead>
-                    <TableHead>Пост</TableHead>
-                    <TableHead>Комментарий</TableHead>
-                    <TableHead>Дата</TableHead>
-                    <TableHead>Статус</TableHead>
-                    <TableHead className="text-right">Действия</TableHead>
+                    <TableHead>Autor</TableHead>
+                    <TableHead>Článek</TableHead>
+                    <TableHead>Komentář</TableHead>
+                    <TableHead>Datum</TableHead>
+                    <TableHead>Stav</TableHead>
+                    <TableHead className="text-right">Akce</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -363,8 +326,8 @@ const BlogComments: FC = () => {
                     <TableRow>
                       <TableCell colSpan={6} className="text-center py-8">
                         {searchTerm || statusFilter !== "all"
-                          ? "Комментарии не найдены"
-                          : "Нет доступных комментариев"}
+                          ? "Komentáře nenalezeny"
+                          : "Žádné komentáře"}
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -400,7 +363,7 @@ const BlogComments: FC = () => {
                               onClick={() => handleViewComment(comment)}
                             >
                               <Eye className="h-4 w-4" />
-                              <span className="sr-only">Просмотреть</span>
+                              <span className="sr-only">Zobrazit</span>
                             </Button>
                             <Button
                               variant="ghost"
@@ -408,7 +371,7 @@ const BlogComments: FC = () => {
                               onClick={() => handleReplyToComment(comment)}
                             >
                               <MessageSquare className="h-4 w-4" />
-                              <span className="sr-only">Ответить</span>
+                              <span className="sr-only">Odpovědět</span>
                             </Button>
                             {comment.status !== "approved" && (
                               <Button
@@ -417,7 +380,7 @@ const BlogComments: FC = () => {
                                 onClick={() => handleStatusChange(comment.id, CommentStatus.APPROVED)}
                               >
                                 <Check className="h-4 w-4 text-green-600" />
-                                <span className="sr-only">Одобрить</span>
+                                <span className="sr-only">Schválit</span>
                               </Button>
                             )}
                             {comment.status !== "rejected" && (
@@ -427,7 +390,7 @@ const BlogComments: FC = () => {
                                 onClick={() => handleStatusChange(comment.id, CommentStatus.REJECTED)}
                               >
                                 <X className="h-4 w-4 text-red-600" />
-                                <span className="sr-only">Отклонить</span>
+                                <span className="sr-only">Zamítnout</span>
                               </Button>
                             )}
                             {comment.status !== "pending" && (
@@ -437,7 +400,7 @@ const BlogComments: FC = () => {
                                 onClick={() => handleStatusChange(comment.id, CommentStatus.PENDING)}
                               >
                                 <AlertTriangle className="h-4 w-4 text-yellow-600" />
-                                <span className="sr-only">На проверку</span>
+                                <span className="sr-only">Ke kontrole</span>
                               </Button>
                             )}
                           </div>
@@ -455,28 +418,28 @@ const BlogComments: FC = () => {
         <Dialog open={isViewDialogOpen} onOpenChange={setIsViewDialogOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Просмотр комментария</DialogTitle>
+              <DialogTitle>Detail komentáře</DialogTitle>
             </DialogHeader>
             {currentComment && (
               <div className="space-y-4">
                 <div>
-                  <Label>Пост</Label>
+                  <Label>Článek</Label>
                   <div className="mt-1 p-2 bg-muted rounded-md">{currentComment.postTitle}</div>
                 </div>
                 <div>
-                  <Label>Автор</Label>
+                  <Label>Autor</Label>
                   <div className="mt-1 p-2 bg-muted rounded-md">
                     {currentComment.author} ({currentComment.email})
                   </div>
                 </div>
                 <div>
-                  <Label>Дата</Label>
+                  <Label>Datum</Label>
                   <div className="mt-1 p-2 bg-muted rounded-md">
                     {formatDate(currentComment.createdAt)}
                   </div>
                 </div>
                 <div>
-                  <Label>Статус</Label>
+                  <Label>Stav</Label>
                   <div className="mt-1">
                     <Badge className={getStatusBadgeColor(currentComment.status)}>
                       {getStatusText(currentComment.status)}
@@ -484,14 +447,14 @@ const BlogComments: FC = () => {
                   </div>
                 </div>
                 <div>
-                  <Label>Комментарий</Label>
+                  <Label>Komentář</Label>
                   <div className="mt-1 p-2 bg-muted rounded-md whitespace-pre-wrap">
                     {currentComment.content}
                   </div>
                 </div>
                 {currentComment.replyContent && (
                   <div>
-                    <Label>Ответ</Label>
+                    <Label>Odpověď</Label>
                     <div className="mt-1 p-2 bg-primary/10 rounded-md whitespace-pre-wrap">
                       {currentComment.replyContent}
                     </div>
@@ -500,7 +463,7 @@ const BlogComments: FC = () => {
               </div>
             )}
             <DialogFooter>
-              <Button onClick={() => setIsViewDialogOpen(false)}>Закрыть</Button>
+              <Button onClick={() => setIsViewDialogOpen(false)}>Zavřít</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -509,38 +472,38 @@ const BlogComments: FC = () => {
         <Dialog open={isReplyDialogOpen} onOpenChange={setIsReplyDialogOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Ответ на комментарий</DialogTitle>
+              <DialogTitle>Odpověď na komentář</DialogTitle>
               <DialogDescription>
-                Напишите ответ на комментарий пользователя.
+                Napište odpověď na komentář uživatele.
               </DialogDescription>
             </DialogHeader>
             {currentComment && (
               <div className="space-y-4">
                 <div>
-                  <Label>Комментарий пользователя</Label>
+                  <Label>Komentář uživatele</Label>
                   <div className="mt-1 p-2 bg-muted rounded-md whitespace-pre-wrap">
-                    <div className="font-medium">{currentComment.author} пишет:</div>
+                    <div className="font-medium">{currentComment.author} píše:</div>
                     <div className="mt-1">{currentComment.content}</div>
                   </div>
                 </div>
                 <div>
-                  <Label htmlFor="reply">Ваш ответ</Label>
+                  <Label htmlFor="reply">Vaše odpověď</Label>
                   <Textarea
                     id="reply"
                     value={replyContent}
                     onChange={(e) => setReplyContent(e.target.value)}
                     rows={5}
                     className="mt-1"
-                    placeholder="Введите ваш ответ на комментарий..."
+                    placeholder="Napište svou odpověď…"
                   />
                 </div>
               </div>
             )}
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsReplyDialogOpen(false)}>
-                Отмена
+                Zrušit
               </Button>
-              <Button onClick={handleSaveReply}>Сохранить ответ</Button>
+              <Button onClick={handleSaveReply}>Uložit odpověď</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

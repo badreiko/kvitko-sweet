@@ -1,32 +1,29 @@
 // src/utils/blogTracking.ts
 //
-// Клиентская обёртка над recordPostView / recordPostInteraction.
-//
-// Дедупликация просмотров:
-//   Сервис проверяет 30-минутное окно по IP на сервере, но браузер IP
-//   не знает. Поэтому дублируем логику на клиенте через localStorage —
-//   не спамим analytics при перезагрузках вкладки.
-//
-// Дедупликация лайков:
-//   Один лайк с одного устройства. Если уже лайкнул — второй клик
-//   должен сниматься. Пока делаем idempotent «уже лайкнуто» и не шлём.
+// Guest views are deduplicated per post in the browser for 30 minutes.
+// Signed-in views also use server-side userId deduplication.
+// Likes use the signed-in user's interaction documents as the source of truth.
 
-import { recordPostView, recordPostInteraction, InteractionType } from "@/firebase/services/blogAnalyticsService";
+import { recordPostView, recordPostInteraction, removePostInteraction, hasPostLike, InteractionType } from "@/firebase/services/blogAnalyticsService";
+
+import { toast } from "sonner";
 
 const VIEW_KEY_PREFIX = "kvitko:blog:viewed:";
 const LIKE_KEY_PREFIX = "kvitko:blog:liked:";
+const memoryTimestamps = new Map<string, number>();
 const VIEW_TTL_MS = 30 * 60 * 1000; // 30 минут — как на сервере
 
 function readTs(key: string): number {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? Number(raw) || 0 : 0;
+    return raw ? Number(raw) || 0 : memoryTimestamps.get(key) ?? 0;
   } catch {
-    return 0;
+    return memoryTimestamps.get(key) ?? 0;
   }
 }
 
 function writeTs(key: string, ts: number) {
+  memoryTimestamps.set(key, ts);
   try {
     localStorage.setItem(key, String(ts));
   } catch {
@@ -50,11 +47,7 @@ export async function trackBlogView(postId: string, userId?: string): Promise<vo
   try {
     await recordPostView(postId, {
       userId,
-      // Точный IP на клиенте не доступен. Отправляем плейсхолдер —
-      // server-side дедуп сработает по userId (если есть), а по IP
-      // всё равно бесполезно из браузера. В идеале это должна делать
-      // Cloud Function на trigger blog view.
-      ip: userId ? "auth" : "anonymous",
+      ip: userId ? "auth" : "",
       userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "unknown",
       referer: typeof document !== "undefined" ? document.referrer : undefined,
     });
@@ -68,24 +61,21 @@ export async function trackBlogView(postId: string, userId?: string): Promise<vo
  * Лайк / анлайк. Возвращает новое состояние (true = теперь лайкнуто).
  */
 export async function toggleBlogLike(postId: string, userId?: string): Promise<boolean> {
-  const key = LIKE_KEY_PREFIX + postId;
-  const alreadyLiked = readTs(key) > 0;
-  const nextLiked = !alreadyLiked;
-
-  writeTs(key, nextLiked ? Date.now() : 0);
-
-  try {
-    await recordPostInteraction(postId, InteractionType.LIKE, userId);
-  } catch (err) {
-    console.warn("[blogTracking] recordPostInteraction failed:", err);
-    // Откатываем локальное состояние, чтобы UI не соврал.
-    writeTs(key, alreadyLiked ? Date.now() : 0);
-    return alreadyLiked;
+  if (!userId) {
+    toast.info('Pro označení "To se mi líbí" se prosím přihlaste.');
+    return false;
   }
-
-  return nextLiked;
+  const key = LIKE_KEY_PREFIX + userId + ":" + postId;
+  const alreadyLiked = await hasPostLike(postId, userId);
+  if (alreadyLiked) {
+    await removePostInteraction(postId, InteractionType.LIKE, userId);
+  } else {
+    await recordPostInteraction(postId, InteractionType.LIKE, userId);
+  }
+  writeTs(key, alreadyLiked ? 0 : Date.now());
+  return !alreadyLiked;
 }
 
-export function hasLikedBlog(postId: string): boolean {
-  return readTs(LIKE_KEY_PREFIX + postId) > 0;
+export function hasLikedBlog(postId: string, userId?: string): boolean {
+  return readTs(LIKE_KEY_PREFIX + (userId ? userId + ":" : "") + postId) > 0;
 }

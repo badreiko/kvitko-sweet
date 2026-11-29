@@ -3,7 +3,6 @@ import { useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import Header from "./Header";
 import Footer from "./Footer";
-import { BlogNotification } from "../BlogNotification";
 import CookieBanner from "./CookieBanner";
 
 interface LayoutProps {
@@ -29,7 +28,6 @@ const Layout = ({ children }: LayoutProps) => {
         </motion.main>
       </AnimatePresence>
       <Footer />
-      <BlogNotification />
       <CookieBanner />
     </div>
   );

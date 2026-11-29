@@ -5,6 +5,3 @@ https://www.kvitko-sweet.netlify.app/* https://kvitko-sweet.netlify.app/:splat 3
 
 # SPA fallback - все маршруты направляются на index.html
 /* /index.html 200
-
-# Защита API-маршрутов
-/api/* /.netlify/functions/:splat 200

@@ -183,6 +183,29 @@ export default function DeliverySettings() {
         }
     };
 
+    const handleReset = async () => {
+        if (!window.confirm('Заменить все зоны, опции доставки, способы оплаты и FAQ данными по умолчанию? Текущие данные будут удалены.')) return;
+        setLoading(true);
+        try {
+            const [currentZones, currentOptions, currentPayments, currentFAQ] = await Promise.all([
+                getAllDeliveryZones(), getAllDeliveryOptions(), getAllPaymentMethods(), getAllFAQ()
+            ]);
+            await Promise.all([
+                ...currentZones.map(zone => deleteDeliveryZone(zone.id)),
+                ...currentOptions.map(option => deleteDeliveryOption(option.id)),
+                ...currentPayments.map(payment => deletePaymentMethod(payment.id)),
+                ...currentFAQ.map(faq => deleteFAQ(faq.id))
+            ]);
+            await initializeDeliverySettings();
+            toast.success('Данные восстановлены по умолчанию');
+        } catch (error) {
+            console.error('Error resetting delivery settings:', error);
+            toast.error('Ошибка восстановления данных');
+        } finally {
+            await loadData();
+        }
+    };
+
     // =============== ЗОНЫ ДОСТАВКИ ===============
 
     const openZoneDialog = (zone?: DeliveryZone) => {
@@ -443,7 +466,7 @@ export default function DeliverySettings() {
                             </Button>
                         )}
                         {zones.length > 0 && (
-                            <Button variant="outline" onClick={handleInitialize}>
+                            <Button variant="outline" onClick={handleReset} disabled={loading}>
                                 <Plus className="h-4 w-4 mr-2" />
                                 Пересоздать данные
                             </Button>

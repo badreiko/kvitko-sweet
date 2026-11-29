@@ -43,6 +43,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
   // Проверяем, активен ли пункт меню
   const isActive = (path: string) => {
+    if (path === "/admin") return location.pathname === "/admin" || location.pathname === "/admin/";
     return location.pathname === path || location.pathname.startsWith(`${path}/`);
   };
 
@@ -77,7 +78,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   ];
 
   return (
-    <div className="flex min-h-screen bg-muted/30">
+    <div className="flex flex-col md:flex-row min-h-screen bg-muted/30">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 z-[80] bg-background border-r">
         <div className="flex flex-col flex-grow pt-5 pb-4 overflow-y-auto">
@@ -132,7 +133,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 <DropdownMenuLabel>Мой аккаунт</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <Link to="/admin/profile">Профиль</Link>
+                  <Link to="/account">Профиль</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link to="/admin/settings">Настройки</Link>
@@ -178,7 +179,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link to="/admin/profile">Профиль</Link>
+              <Link to="/account">Профиль</Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link to="/" target="_blank">Открыть сайт</Link>
@@ -234,7 +235,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
       </Sheet>
 
       {/* Main Content */}
-      <main className="flex-1 md:ml-64 p-4 md:p-8">
+      <main className="flex-1 min-w-0 md:ml-64 p-4 md:p-8">
         {children}
       </main>
     </div>

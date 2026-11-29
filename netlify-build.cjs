@@ -5,9 +5,6 @@ const path = require('path');
 console.log('🚀 Начинаем процесс сборки для Netlify...');
 
 process.env.CI = 'false';
-process.env.SKIP_PREFLIGHT_CHECK = 'true';
-process.env.TSC_COMPILE_ON_ERROR = 'true';
-process.env.DISABLE_ESLINT_PLUGIN = 'true';
 
 const distDir = path.join(__dirname, 'dist');
 if (!fs.existsSync(distDir)) {
@@ -15,6 +12,7 @@ if (!fs.existsSync(distDir)) {
 }
 
 console.log('🔨 Запускаем сборку Vite...');
+execSync('npx tsc --noEmit', { stdio: 'inherit' });
 execSync('npx vite build', { stdio: 'inherit', env: { ...process.env, CI: 'false' } });
 
 const sourcePath = path.join(__dirname, 'public', '_redirects');

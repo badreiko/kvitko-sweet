@@ -120,9 +120,8 @@ export async function compressImage(
     const mergedOptions = { ...DEFAULT_OPTIONS, ...options };
 
     // Проверяем, является ли файл изображением
-    if (!file.type.startsWith('image/')) {
-        throw new Error(`Файл не является изображением: ${file.type}`);
-    }
+    const validationError = validateImageFile(file);
+    if (validationError) throw new Error(validationError);
 
     // Если файл уже меньше целевого размера и не нужно конвертировать формат,
     // возвращаем оригинал
@@ -295,3 +294,10 @@ export function isSupportedImageFormat(file: File): boolean {
 }
 
 export default compressImage;
+
+/** Validate original uploads before compression or Storage access. */
+export function validateImageFile(file: File): string | null {
+    if (!file.type.startsWith('image/')) return 'Soubor musí být obrázek.';
+    if (file.size > 5 * 1024 * 1024) return 'Obrázek je příliš velký. Maximální velikost je 5 MB.';
+    return null;
+}

@@ -1,33 +1,105 @@
 rules_version = '2';
+
+// Правила Cloud Storage для kvitko-sweet.
+//
+// Админ определяется так же, как в firestore.rules: users/{uid}.isAdmin == true
+// и status != 'blocked' (заблокированный пользователь теряет права админа).
+// Custom claim `admin` проект не использует, поэтому здесь один cross-service
+// запрос в Firestore (firestore.get, без отдельного firestore.exists из-за
+// лимита cross-service вызовов). При первом деплое CLI попросит выдать
+// сервисному аккаунту Storage роль для cross-service rules — согласиться.
+//
+// Все пути, которые пишет админка, публично читаемы по прямой ссылке (get);
+// листинг каталогов (list) — только админ.
+// Запись: только админ, только изображения, < 5 MB. Удаление: только админ.
+// Пользовательских загрузок в коде нет (customBouquets/ в Storage не
+// используется) — такие пути закрыты.
+
 service firebase.storage {
   match /b/{bucket}/o {
-    // Allow public read access to product images
-    match /products/{imageId} {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.token.admin == true;
+
+    function isSignedIn() {
+      return request.auth != null;
     }
-    
-    // Allow public read access to category images
-    match /categories/{imageId} {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.token.admin == true;
+
+    function isAdmin() {
+      return isSignedIn()
+        && isActiveAdminData(firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data);
     }
-    
-    // Allow public read access to blog post images
-    match /blog/{imageId} {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.token.admin == true;
+
+    function isActiveAdminData(u) {
+      return u.get('isAdmin', false) == true && u.get('status', 'active') != 'blocked';
     }
-    
-    // Allow users to upload custom bouquet images
-    match /customBouquets/{userId}/{imageId} {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == userId;
+
+    function isImageUnder(maxBytes) {
+      return request.resource.size < maxBytes
+        && request.resource.contentType.matches('image/.*');
     }
-    
-    // Default rule - restrict access
+
+    function isAdminImageWrite() {
+      return isAdmin() && isImageUnder(5 * 1024 * 1024);
+    }
+
+    // products/{id}.webp и слои эффекта объёма products/{id}-fg.webp / -bg.webp
+    match /products/{path=**} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdminImageWrite();
+      allow delete: if isAdmin();
+    }
+
+    // categories/{id}.webp
+    match /categories/{path=**} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdminImageWrite();
+      allow delete: if isAdmin();
+    }
+
+    // blog/{postId}.webp
+    match /blog/{path=**} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdminImageWrite();
+      allow delete: if isAdmin();
+    }
+
+    // flowers/{id}.webp (admin/Flowers.tsx) и flowers/{id} (flowerService)
+    match /flowers/{path=**} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdminImageWrite();
+      allow delete: if isAdmin();
+    }
+
+    // Legacy bouquet_flowers/{id}.webp (bouquetFlowerService)
+    match /bouquet_flowers/{path=**} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdminImageWrite();
+      allow delete: if isAdmin();
+    }
+
+    // settings/section-images/{file}.webp, settings/hero/{theme}/{field}-{uuid}.webp
+    match /settings/{path=**} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdminImageWrite();
+      allow delete: if isAdmin();
+    }
+
+    // testimonials/{id}/{timestamp}.webp
+    match /testimonials/{path=**} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdminImageWrite();
+      allow delete: if isAdmin();
+    }
+
+    // Всё остальное: админ может читать и удалять (уборка legacy-файлов,
+    // удаление по старому downloadURL), но не загружать в произвольные пути.
     match /{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.token.admin == true;
+      allow read, delete: if isAdmin();
     }
   }
 }

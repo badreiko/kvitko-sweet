@@ -22,7 +22,8 @@ export default function Privacy() {
 
                     <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">2. Jaké údaje zpracováváme?</h2>
                     <p>
-                        Zpracováváme tyto údaje, které nám sami při nákupu či komunikaci poskytnete:<br />
+                        Zpracováváme tyto údaje, které nám sami při nákupu či komunikaci poskytnete:
+                    </p>
                         <ul>
                             <li>Jméno a příjmení kupujícího</li>
                             <li>E-mailová adresa a telefonní číslo</li>
@@ -31,7 +32,6 @@ export default function Privacy() {
                             <li>Záznamy o historii nákupů</li>
                             <li>IP adresa a informace o vašem internetovém prohlížeči.</li>
                         </ul>
-                    </p>
 
                     <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">3. Proč údaje zpracováváme? (Účel a právní základ)</h2>
                     <p>

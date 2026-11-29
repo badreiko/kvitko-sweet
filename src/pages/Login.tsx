@@ -19,7 +19,13 @@ export default function Login() {
   const location = useLocation();
   
   // Získání URL pro přesměrování po přihlášení
-  const from = location.state?.from?.pathname || "/";
+  const state: unknown = location.state;
+  const returnLocation = state && typeof state === "object" && "from" in state ? state.from : undefined;
+  const destination = returnLocation && typeof returnLocation === "object" ? returnLocation : undefined;
+  const pathname = destination && "pathname" in destination && typeof destination.pathname === "string" ? destination.pathname : "/";
+  const search = destination && "search" in destination && typeof destination.search === "string" ? destination.search : "";
+  const hash = destination && "hash" in destination && typeof destination.hash === "string" ? destination.hash : "";
+  const from = `${pathname}${search}${hash}`;
   
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,15 +35,16 @@ export default function Login() {
       await login(email, password);
       toast.success("Přihlášení úspěšné");
       navigate(from, { replace: true });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
       // Zpracování různých typů chyb
       let errorMessage = "Přihlášení se nezdařilo";
       
-      if (error.code === "auth/invalid-email") {
+      if (code === "auth/invalid-email") {
         errorMessage = "Neplatný formát e-mailu";
-      } else if (error.code === "auth/user-not-found" || error.code === "auth/wrong-password") {
-        errorMessage = "Nesprávný e-mail nebo heslo";
-      } else if (error.code === "auth/too-many-requests") {
+      } else if (code === "auth/user-not-found" || code === "auth/wrong-password" || code === "auth/invalid-credential") {
+        errorMessage = "Nesprávný e-mail nebo heslo.";
+      } else if (code === "auth/too-many-requests") {
         errorMessage = "Příliš mnoho pokusů o přihlášení. Zkuste to prosím později";
       }
       
@@ -68,7 +75,7 @@ export default function Login() {
                     await loginWithGoogle();
                     toast.success("Přihlášení přes Google úspěšné");
                     navigate(from, { replace: true });
-                  } catch (error: any) {
+                  } catch {
                     toast.error("Google přihlášení se nezdařilo");
                   } finally {
                     setLoading(false);

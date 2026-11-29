@@ -1,4 +1,4 @@
-import { deleteField, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteField, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../config';
 import type { HeroSceneId } from '@/lib/heroScenes';
 
@@ -91,10 +91,10 @@ const GENERAL_DOC_ID = 'general';
 
 export const defaultSettings: SiteSettings = {
     siteName: "Kvitko Sweet",
-    siteDescription: "Магазин цветов и подарков",
+    siteDescription: "Květiny a dárky",
     contactEmail: "info@kvitko-sweet.cz",
     contactPhone: "+420 123 456 789",
-    address: "Прага, Чехия",
+    address: "Praha, Česká republika",
     companyIco: "",
     companyDic: "",
     companyRegistry: "",
@@ -123,11 +123,12 @@ export const getSiteSettings = async (): Promise<SiteSettings> => {
 
         if (docSnap.exists()) {
             return { ...defaultSettings, ...docSnap.data() } as SiteSettings;
-        } else {
-            // Initialize with defaults if not exists
-            await setDoc(docRef, defaultSettings);
-            return defaultSettings;
         }
+        // Документа нет — отдаём дефолты из памяти. Не пишем их в Firestore:
+        // getSiteSettings вызывается и у гостей, а писать settings может
+        // только админ (rules). Документ создастся при первом сохранении
+        // в админке (updateSiteSettings / updateHeroThemeImage).
+        return defaultSettings;
     } catch (error) {
         console.error("Error fetching site settings:", error);
         return defaultSettings;
@@ -162,5 +163,12 @@ export const updateHeroThemeImage = async (
     url: string | null,
 ): Promise<void> => {
     const docRef = doc(db, SETTINGS_COLLECTION, GENERAL_DOC_ID);
-    await updateDoc(docRef, { [`heroSettings.themes.${theme}.${field}`]: url ?? deleteField() });
+    // setDoc + merge вместо updateDoc: документ settings/general может ещё не
+    // существовать (getSiteSettings больше не создаёт его при чтении).
+    // merge глубоко сливает вложенные map — меняется только это одно поле.
+    await setDoc(
+        docRef,
+        { heroSettings: { themes: { [theme]: { [field]: url ?? deleteField() } } } },
+        { merge: true },
+    );
 };

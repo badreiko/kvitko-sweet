@@ -1,3 +1,4 @@
+import { deleteField } from 'firebase/firestore';
 import { FC, useState, useEffect, useMemo } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,6 +39,7 @@ import { X } from "lucide-react";
 import {
   Flower as FlowerType,
   getAllFlowers,
+  FlowerUpdate,
   addFlower,
   updateFlower,
   deleteFlower
@@ -45,7 +47,7 @@ import {
 import { ItemType } from "@/firebase/services/bouquetFlowerService";
 import { storage } from "@/firebase/config";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { compressImage, readImageDimensions, formatFileSize } from "@/utils/imageCompression";
+import { compressImage, readImageDimensions, formatFileSize, validateImageFile } from "@/utils/imageCompression";
 import { checkAspect } from "@/utils/aspectRatio";
 
 // Пустая форма цветка. Одна фабрика для начального состояния и всех
@@ -160,6 +162,12 @@ const Flowers: FC = () => {
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!(e.target.files && e.target.files[0])) return;
     const file = e.target.files[0];
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      toast.error(validationError);
+      e.target.value = '';
+      return;
+    }
     setSelectedFile(file);
 
     const reader = new FileReader();
@@ -257,7 +265,7 @@ const Flowers: FC = () => {
       console.log('Selected file:', selectedFile);
 
       // Проверка обязательных полей
-      if (!newFlower.name?.cs || !newFlower.type?.trim() || !newFlower.color || newFlower.price === undefined || newFlower.price <= 0) {
+      if (!newFlower.name?.cs?.trim() || !newFlower.type?.trim() || !newFlower.color || newFlower.price === undefined || newFlower.price <= 0) {
         toast.error("Заполните все обязательные поля");
         return;
       }
@@ -287,13 +295,17 @@ const Flowers: FC = () => {
         // Добавляем цветок в Firestore
         const flowerData = {
           ...newFlower,
+          latinName: newFlower.latinName || undefined,
+          description: newFlower.description || undefined,
+          colorHex: newFlower.colorHex || undefined,
+          imageUrl: newFlower.imageUrl || undefined,
           name: flowerName,
           // Свой тип приводим к уже существующему написанию, чтобы не плодить дубли
           type: normalizeFlowerType(newFlower.type || "", customTypes)
         } as Omit<FlowerType, 'id'>;
 
         console.log('Flower data to be added:', flowerData);
-        const flowerId = await addFlower(flowerData);
+        const flowerId = await addFlower(Object.fromEntries(Object.entries(flowerData).filter(([, value]) => value !== undefined)) as Omit<FlowerType, 'id'>);
         console.log('Flower added to database with ID:', flowerId);
 
         // Сжимаем и загружаем изображение, читаем ориентацию
@@ -304,8 +316,8 @@ const Flowers: FC = () => {
           imageUrl: url,
           imageOrientation: orientation,
           imageAspectRatio: aspectRatio,
-          imageFocalPoint: focalPoint,
-          imageZoom,
+          ...(focalPoint ? { imageFocalPoint: focalPoint } : {}),
+          ...(imageZoom !== undefined ? { imageZoom } : {}),
         });
 
         // Обновляем список цветов
@@ -352,43 +364,32 @@ const Flowers: FC = () => {
   // Сохранение изменений цветка
   const handleSaveFlower = async () => {
     try {
-      if (!currentFlower || !newFlower.name || !newFlower.type?.trim() || !newFlower.color || newFlower.price === undefined || newFlower.price <= 0) {
+      if (!currentFlower || !newFlower.name?.cs?.trim() || !newFlower.type?.trim() || !newFlower.color || newFlower.price === undefined || newFlower.price <= 0) {
         toast.error("Заполните все обязательные поля");
         return;
       }
 
       setLoading(true);
 
-      // Если выбран новый файл — сжимаем и грузим, обновляем URL + метаданные
-      let imageUpdates: Partial<FlowerType> = {};
-      if (selectedFile) {
-        const { url, orientation, aspectRatio } = await uploadImage(selectedFile, currentFlower.id);
-        imageUpdates = {
-          imageUrl: url,
-          imageOrientation: orientation,
-          imageAspectRatio: aspectRatio,
-        };
-      }
-
       // id — ключ документа, а не его поле: в данные цветка не пишем
       const { id: _docId, ...flowerFields } = newFlower;
-      const flowerData: Partial<FlowerType> = {
+      const flowerData: FlowerUpdate = {
         ...flowerFields,
         type: normalizeFlowerType(newFlower.type || "", customTypes),
         price: Number(newFlower.price),
         stockQuantity: Number(newFlower.stockQuantity || 0),
-        imageFocalPoint: focalPoint,
-        imageZoom,
-        ...imageUpdates,
+        latinName: newFlower.latinName || deleteField(),
+        description: newFlower.description || deleteField(),
+        colorHex: newFlower.colorHex || deleteField(),
+        imageUrl: newFlower.imageUrl || deleteField(),
+        imageFocalPoint: focalPoint ?? deleteField(),
+        imageZoom: imageZoom ?? deleteField(),
         updatedAt: new Date()
       };
 
-      await updateFlower(currentFlower.id, flowerData);
+      await updateFlower(currentFlower.id, flowerData, selectedFile || undefined);
 
-      // Обновляем цветок в локальном state
-      setFlowers(prev =>
-        prev.map(f => f.id === currentFlower.id ? { ...f, ...flowerData } as FlowerType : f)
-      );
+      setFlowers(await getAllFlowers());
 
       setSelectedFile(null);
       setImagePreview(null);

@@ -1,5 +1,5 @@
 // src/pages/Checkout.tsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,8 @@ import {
     PaymentMethod
 } from '@/firebase/services/deliverySettingsService';
 import { getActiveStores, Store } from '@/firebase/services/storeService';
-import { createOrder } from '@/firebase/services/orderService';
+import { createOrder, CreateOrderError, CreateOrderRequest, generateIdempotencyKey } from '@/firebase/services/orderService';
+import { auth } from '@/firebase/config';
 import { toast } from 'sonner';
 import {
     MapPin,
@@ -64,6 +65,14 @@ export default function Checkout() {
     const [step, setStep] = useState(1);
     const [isLoading, setIsLoading] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    // Синхронная защита от двойной отправки: state обновляется асинхронно,
+    // и быстрый двойной клик успел бы отправить два заказа.
+    const submittingRef = useRef(false);
+    // Ключ идемпотентности (UUID): создаётся лениво при первой отправке,
+    // сохраняется при повторах и сбрасывается только после успешного заказа.
+    const idempotencyKeyRef = useRef<string | null>(null);
+    // Honeypot: скрытое поле, которое заполняют только боты.
+    const [companyFax, setCompanyFax] = useState('');
     const [termsAccepted, setTermsAccepted] = useState(false);
 
     // Customer info
@@ -166,29 +175,38 @@ export default function Checkout() {
     const isStepValid = (stepNum: number) => {
         switch (stepNum) {
             case 1:
-                const baseValid = (
+                // Только контакты: способ доставки выбирается на шаге 2,
+                // поэтому адрес проверяется там (для самовывоза он не нужен).
+                return (
                     customerInfo.firstName.trim() !== '' &&
                     customerInfo.lastName.trim() !== '' &&
                     customerInfo.email.trim() !== '' &&
                     customerInfo.phone.trim() !== ''
                 );
-                if (deliveryType === 'delivery') {
-                    return baseValid &&
-                        customerInfo.street.trim() !== '' &&
-                        customerInfo.city.trim() !== '' &&
-                        customerInfo.postalCode.trim() !== '';
-                }
-                return baseValid;
             case 2:
                 if (deliveryType === 'pickup') {
-                    return selectedStore !== '' || stores.length === 0;
+                    return selectedStore !== '' && stores.some(s => s.id === selectedStore);
                 }
-                return selectedZone !== '';
+                return (
+                    selectedZone !== '' &&
+                    deliveryZones.some(z => z.id === selectedZone) &&
+                    customerInfo.street.trim() !== '' &&
+                    customerInfo.city.trim() !== '' &&
+                    customerInfo.postalCode.trim() !== ''
+                );
             case 3:
                 return selectedPayment !== '';
             default:
                 return false;
         }
+    };
+
+    // Шаг N доступен, только если валидны все предыдущие шаги.
+    const canReachStep = (stepNum: number) => {
+        for (let i = 1; i < stepNum; i++) {
+            if (!isStepValid(i)) return false;
+        }
+        return true;
     };
 
     // Handle form input
@@ -199,82 +217,65 @@ export default function Checkout() {
 
     // Submit order
     const handleSubmitOrder = async () => {
+        if (submittingRef.current) return;
+        if (!canReachStep(4) || !termsAccepted) return;
+        submittingRef.current = true;
         setIsSubmitting(true);
+        if (!idempotencyKeyRef.current) {
+            idempotencyKeyRef.current = generateIdempotencyKey();
+        }
         try {
-            const zone = deliveryZones.find(z => z.id === selectedZone);
-            const store = stores.find(s => s.id === selectedStore);
-            const payment = paymentMethods.find(p => p.id === selectedPayment);
-
-            const orderData = {
-                userId: user?.id || 'guest',
-                items: cart.map(item => ({
-                    id: item.id,
-                    name: item.name,
-                    price: item.price,
-                    quantity: item.quantity,
-                    imageUrl: item.imageUrl,
-                    isCustomBouquet: item.isCustomBouquet,
-                    customBouquetData: item.customBouquetData
-                })),
-                totalPrice: getFinalTotal(),
-                status: 'pending' as const,
-                paymentStatus: 'pending' as const,
-                shippingAddress: {
-                    street: customerInfo.street,
-                    city: customerInfo.city,
-                    postalCode: customerInfo.postalCode,
-                    country: 'Česká republika'
-                },
-                customerInfo: {
+            const request: CreateOrderRequest = {
+                items: cart.map(item => {
+                    if (item.isCustomBouquet && item.customBouquetData) {
+                        const data = item.customBouquetData;
+                        const lines = (list: unknown) => Array.isArray(list)
+                            ? list.map((l: { id: string; quantity: number }) => ({ id: l.id, quantity: l.quantity }))
+                            : [];
+                        return {
+                            kind: 'customBouquet' as const,
+                            cartItemId: item.id,
+                            quantity: item.quantity,
+                            imageUrl: item.imageUrl,
+                            bouquet: {
+                                flowers: lines(data.flowers),
+                                wrappingId: data.wrapping?.id || undefined,
+                                additionalItems: lines(data.additionalItems),
+                                message: data.message || ''
+                            }
+                        };
+                    }
+                    return { kind: 'product' as const, productId: item.id, quantity: item.quantity };
+                }),
+                customer: {
                     firstName: customerInfo.firstName,
                     lastName: customerInfo.lastName,
                     email: customerInfo.email,
                     phone: customerInfo.phone,
                     note: customerInfo.note
                 },
-                delivery: {
-                    type: deliveryType,
-                    zoneId: deliveryType === 'delivery' ? selectedZone : selectedStore,
-                    zoneName: deliveryType === 'pickup'
-                        ? (store ? `${store.name} - ${store.address}, ${store.city}` : 'Osobní vyzvednutí')
-                        : (zone?.name || ''),
-                    price: getDeliveryPrice()
-                },
-                payment: {
-                    methodId: selectedPayment,
-                    methodName: payment?.name || ''
-                }
+                delivery: deliveryType === 'delivery'
+                    ? {
+                        type: 'delivery',
+                        zoneId: selectedZone,
+                        address: {
+                            street: customerInfo.street,
+                            city: customerInfo.city,
+                            postalCode: customerInfo.postalCode
+                        }
+                    }
+                    : { type: 'pickup', storeId: selectedStore },
+                paymentMethodId: selectedPayment,
+                idempotencyKey: idempotencyKeyRef.current,
+                company_fax: companyFax
             };
 
-            const newOrderNumber = await createOrder(orderData);
-            setOrderNumber(newOrderNumber);
-
-            // Send email notification
-            try {
-                await fetch('/.netlify/functions/order-notification', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        orderId: newOrderNumber,
-                        customerEmail: customerInfo.email,
-                        customerName: `${customerInfo.firstName} ${customerInfo.lastName}`,
-                        items: cart.map(item => ({
-                            name: item.name,
-                            quantity: item.quantity,
-                            price: item.price
-                        })),
-                        totalPrice: getFinalTotal(),
-                        deliveryType: deliveryType,
-                        deliveryAddress: deliveryType === 'delivery'
-                            ? `${customerInfo.street}, ${customerInfo.city} ${customerInfo.postalCode}`
-                            : (stores.find(s => s.id === selectedStore)?.name || 'Osobní odběr'),
-                        paymentMethod: payment?.name || ''
-                    })
-                });
-            } catch (emailError) {
-                console.error('Failed to send notification email:', emailError);
-                // Don't fail the order if email fails
-            }
+            // ID token только для залогиненных — сервер сам проверит его и
+            // возьмёт uid; без токена заказ оформляется как гостевой.
+            const idToken = user && auth.currentUser ? await auth.currentUser.getIdToken() : null;
+            const result = await createOrder(request, idToken);
+            idempotencyKeyRef.current = null;
+            setOrderNumber(result.orderNumber);
 
             // Сначала step=4 (чтобы effect "cart empty → /cart" не сработал),
             // потом ждём очистку корзины (нужен await — иначе пользователь,
@@ -285,8 +286,13 @@ export default function Checkout() {
             toast.success('Objednávka byla úspěšně vytvořena!');
         } catch (error) {
             console.error('Error creating order:', error);
-            toast.error('Chyba při vytváření objednávky');
+            if (error instanceof CreateOrderError) {
+                toast.error(error.message);
+            } else {
+                toast.error('Chyba při vytváření objednávky. Zkuste to prosím znovu.');
+            }
         } finally {
+            submittingRef.current = false;
             setIsSubmitting(false);
         }
     };
@@ -333,10 +339,10 @@ export default function Checkout() {
                                 <button onClick={() => setStep(1)} className={`relative w-1/3 py-3 text-sm font-medium rounded-full transition-colors flex items-center justify-center gap-2 ${step === 1 ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
                                     <UserCircle className="h-4 w-4" /> <span className="hidden sm:inline">1. Údaje</span>
                                 </button>
-                                <button onClick={() => isStepValid(1) && setStep(2)} disabled={!isStepValid(1)} className={`relative w-1/3 py-3 text-sm font-medium rounded-full transition-colors flex items-center justify-center gap-2 ${step === 2 ? 'text-primary' : 'text-muted-foreground hover:text-foreground disabled:opacity-50'}`}>
+                                <button onClick={() => canReachStep(2) && setStep(2)} disabled={!canReachStep(2)} className={`relative w-1/3 py-3 text-sm font-medium rounded-full transition-colors flex items-center justify-center gap-2 ${step === 2 ? 'text-primary' : 'text-muted-foreground hover:text-foreground disabled:opacity-50'}`}>
                                     <Package className="h-4 w-4" /> <span className="hidden sm:inline">2. Doprava</span>
                                 </button>
-                                <button onClick={() => isStepValid(2) && setStep(3)} disabled={!isStepValid(2)} className={`relative w-1/3 py-3 text-sm font-medium rounded-full transition-colors flex items-center justify-center gap-2 ${step === 3 ? 'text-primary' : 'text-muted-foreground hover:text-foreground disabled:opacity-50'}`}>
+                                <button onClick={() => canReachStep(3) && setStep(3)} disabled={!canReachStep(3)} className={`relative w-1/3 py-3 text-sm font-medium rounded-full transition-colors flex items-center justify-center gap-2 ${step === 3 ? 'text-primary' : 'text-muted-foreground hover:text-foreground disabled:opacity-50'}`}>
                                     <CreditCard className="h-4 w-4" /> <span className="hidden sm:inline">3. Platba</span>
                                 </button>
                             </div>
@@ -366,6 +372,20 @@ export default function Checkout() {
                                             </div>
 
                                             <div className="space-y-6">
+                                                {/* Honeypot для ботов — скрыт от людей и скринридеров. */}
+                                                <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+                                                    <label htmlFor="company_fax">Fax</label>
+                                                    <input
+                                                        id="company_fax"
+                                                        name="company_fax"
+                                                        type="text"
+                                                        tabIndex={-1}
+                                                        autoComplete="off"
+                                                        aria-hidden="true"
+                                                        value={companyFax}
+                                                        onChange={(e) => setCompanyFax(e.target.value)}
+                                                    />
+                                                </div>
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                                                     <div className="space-y-2">
                                                         <Label htmlFor="firstName" className="text-sm font-medium">Jméno <span className="text-red-500">*</span></Label>
@@ -431,47 +451,6 @@ export default function Checkout() {
                                                     />
                                                 </div>
 
-                                                {deliveryType === 'delivery' && (
-                                                    <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="pt-6 mt-6 border-t border-border/50 space-y-6">
-                                                        <h3 className="text-lg font-serif font-semibold">Adresa doručení</h3>
-                                                        <div className="space-y-2">
-                                                            <Label htmlFor="street" className="text-sm font-medium">Ulice a číslo popisné <span className="text-red-500">*</span></Label>
-                                                            <Input
-                                                                id="street"
-                                                                name="street"
-                                                                value={customerInfo.street}
-                                                                onChange={handleInputChange}
-                                                                placeholder="Květinová 123"
-                                                                className="bg-background border-border/50 focus-visible:ring-primary/20 rounded-xl"
-                                                            />
-                                                        </div>
-
-                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                                                            <div className="space-y-2">
-                                                                <Label htmlFor="city" className="text-sm font-medium">Město <span className="text-red-500">*</span></Label>
-                                                                <Input
-                                                                    id="city"
-                                                                    name="city"
-                                                                    value={customerInfo.city}
-                                                                    onChange={handleInputChange}
-                                                                    placeholder="Praha"
-                                                                    className="bg-background border-border/50 focus-visible:ring-primary/20 rounded-xl"
-                                                                />
-                                                            </div>
-                                                            <div className="space-y-2">
-                                                                <Label htmlFor="postalCode" className="text-sm font-medium">PSČ <span className="text-red-500">*</span></Label>
-                                                                <Input
-                                                                    id="postalCode"
-                                                                    name="postalCode"
-                                                                    value={customerInfo.postalCode}
-                                                                    onChange={handleInputChange}
-                                                                    placeholder="110 00"
-                                                                    className="bg-background border-border/50 focus-visible:ring-primary/20 rounded-xl"
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                    </motion.div>
-                                                )}
                                             </div>
                                         </div>
                                     )}
@@ -487,34 +466,32 @@ export default function Checkout() {
                                             </div>
 
                                             {/* Delivery Type Toggle */}
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-                                                <div
-                                                    onClick={() => setDeliveryType('delivery')}
-                                                    className={`cursor-pointer flex flex-col items-center gap-3 p-6 rounded-2xl border-2 transition-all duration-300 ${deliveryType === 'delivery'
+                                            <div role="radiogroup" aria-label="Způsob doručení" className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+                                                <label
+                                                    className={`cursor-pointer focus-within:ring-2 focus-within:ring-primary flex flex-col items-center gap-3 p-6 rounded-2xl border-2 transition-all duration-300 ${deliveryType === 'delivery'
                                                         ? 'border-primary bg-primary/5 shadow-md ring-1 ring-primary/20'
                                                         : 'border-border/50 hover:border-primary/50 bg-background hover:shadow-sm'
-                                                        }`}
-                                                >
+                                                        }`}>
+                                                    <input type="radio" className="sr-only" name="deliveryType" value="delivery" checked={deliveryType === 'delivery'} onChange={() => setDeliveryType('delivery')} />
                                                     <Truck className={`h-8 w-8 ${deliveryType === 'delivery' ? 'text-primary' : 'text-muted-foreground'}`} />
                                                     <span className={`font-semibold text-lg ${deliveryType === 'delivery' ? 'text-primary' : 'text-foreground'}`}>
                                                         Doručení kurýrem
                                                     </span>
-                                                </div>
-                                                <div
-                                                    onClick={() => {
-                                                        setDeliveryType('pickup');
-                                                        setSelectedZone('');
-                                                    }}
-                                                    className={`cursor-pointer flex flex-col items-center gap-3 p-6 rounded-2xl border-2 transition-all duration-300 ${deliveryType === 'pickup'
+                                                </label>
+                                                <label
+                                                    className={`cursor-pointer focus-within:ring-2 focus-within:ring-primary flex flex-col items-center gap-3 p-6 rounded-2xl border-2 transition-all duration-300 ${deliveryType === 'pickup'
                                                         ? 'border-primary bg-primary/5 shadow-md ring-1 ring-primary/20'
                                                         : 'border-border/50 hover:border-primary/50 bg-background hover:shadow-sm'
-                                                        }`}
-                                                >
+                                                        }`}>
+                                                    <input type="radio" className="sr-only" name="deliveryType" value="pickup" checked={deliveryType === 'pickup'} onChange={() => {
+                                                        setDeliveryType('pickup');
+                                                        setSelectedZone('');
+                                                    }} />
                                                     <StoreIcon className={`h-8 w-8 ${deliveryType === 'pickup' ? 'text-primary' : 'text-muted-foreground'}`} />
                                                     <span className={`font-semibold text-lg ${deliveryType === 'pickup' ? 'text-primary' : 'text-foreground'}`}>
                                                         Osobní odběr
                                                     </span>
-                                                </div>
+                                                </label>
                                             </div>
 
                                             <Separator className="mb-8" />
@@ -530,18 +507,17 @@ export default function Checkout() {
                                                             </p>
                                                         </div>
                                                     ) : (
-                                                        <div className="grid grid-cols-1 gap-4">
+                                                        <div role="radiogroup" aria-label="Prodejna pro osobní odběr" className="grid grid-cols-1 gap-4">
                                                             {stores.map(store => {
                                                                 const isSelected = selectedStore === store.id;
                                                                 return (
-                                                                    <div
+                                                                    <label
                                                                         key={store.id}
-                                                                        onClick={() => setSelectedStore(store.id)}
-                                                                        className={`cursor-pointer relative overflow-hidden flex items-start p-5 rounded-2xl border transition-all duration-300 ${isSelected
+                                                                        className={`cursor-pointer focus-within:ring-2 focus-within:ring-primary relative overflow-hidden flex items-start p-5 rounded-2xl border transition-all duration-300 ${isSelected
                                                                             ? 'border-primary bg-primary/5 shadow-sm ring-1 ring-primary/20'
                                                                             : 'border-border/50 bg-background hover:border-primary/50 hover:shadow-sm'
-                                                                            }`}
-                                                                    >
+                                                                            }`}>
+                                                                        <input type="radio" className="sr-only" name="stores" value={store.id} checked={selectedStore === store.id} onChange={() => setSelectedStore(store.id)} />
                                                                         <div className={`mt-1 h-5 w-5 rounded-full border flex-shrink-0 flex items-center justify-center mr-4 transition-colors ${isSelected ? 'border-primary bg-primary' : 'border-muted-foreground bg-transparent'}`}>
                                                                             {isSelected && <div className="h-2 w-2 rounded-full bg-white" />}
                                                                         </div>
@@ -557,7 +533,7 @@ export default function Checkout() {
                                                                         <div className="pl-4">
                                                                             <span className="text-primary font-semibold text-sm bg-primary/10 px-3 py-1 rounded-full uppercase tracking-wider">Zdarma</span>
                                                                         </div>
-                                                                    </div>
+                                                                    </label>
                                                                 );
                                                             })}
                                                         </div>
@@ -576,20 +552,19 @@ export default function Checkout() {
                                                             </p>
                                                         </div>
                                                     ) : (
-                                                        <div className="grid grid-cols-1 gap-4">
+                                                        <div role="radiogroup" aria-label="Zóna doručení" className="grid grid-cols-1 gap-4">
                                                             {deliveryZones.map(zone => {
                                                                 const isSelected = selectedZone === zone.id;
                                                                 const isFree = zone.freeOver && getTotal() >= zone.freeOver;
 
                                                                 return (
-                                                                    <div
+                                                                    <label
                                                                         key={zone.id}
-                                                                        onClick={() => setSelectedZone(zone.id)}
-                                                                        className={`cursor-pointer relative overflow-hidden flex items-center p-5 rounded-2xl border transition-all duration-300 ${isSelected
+                                                                        className={`cursor-pointer focus-within:ring-2 focus-within:ring-primary relative overflow-hidden flex items-center p-5 rounded-2xl border transition-all duration-300 ${isSelected
                                                                             ? 'border-primary bg-primary/5 shadow-sm ring-1 ring-primary/20'
                                                                             : 'border-border/50 bg-background hover:border-primary/50 hover:shadow-sm'
-                                                                            }`}
-                                                                    >
+                                                                            }`}>
+                                                                        <input type="radio" className="sr-only" name="deliveryZones" value={zone.id} checked={selectedZone === zone.id} onChange={() => setSelectedZone(zone.id)} />
                                                                         <div className={`h-5 w-5 rounded-full border flex-shrink-0 flex items-center justify-center mr-4 transition-colors ${isSelected ? 'border-primary bg-primary' : 'border-muted-foreground bg-transparent'}`}>
                                                                             {isSelected && <div className="h-2 w-2 rounded-full bg-white" />}
                                                                         </div>
@@ -609,10 +584,51 @@ export default function Checkout() {
                                                                                 <span className="font-semibold text-lg">{zone.price} Kč</span>
                                                                             )}
                                                                         </div>
-                                                                    </div>
+                                                                    </label>
                                                                 );
                                                             })}
                                                         </div>
+                                                    )}
+                                                    {deliveryZones.length > 0 && (
+                                                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="pt-6 mt-8 border-t border-border/50 space-y-6">
+                                                            <h3 className="text-lg font-serif font-semibold">Adresa doručení</h3>
+                                                            <div className="space-y-2">
+                                                                <Label htmlFor="street" className="text-sm font-medium">Ulice a číslo popisné <span className="text-red-500">*</span></Label>
+                                                                <Input
+                                                                    id="street"
+                                                                    name="street"
+                                                                    value={customerInfo.street}
+                                                                    onChange={handleInputChange}
+                                                                    placeholder="Květinová 123"
+                                                                    className="bg-background border-border/50 focus-visible:ring-primary/20 rounded-xl"
+                                                                />
+                                                            </div>
+
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                                                <div className="space-y-2">
+                                                                    <Label htmlFor="city" className="text-sm font-medium">Město <span className="text-red-500">*</span></Label>
+                                                                    <Input
+                                                                        id="city"
+                                                                        name="city"
+                                                                        value={customerInfo.city}
+                                                                        onChange={handleInputChange}
+                                                                        placeholder="Praha"
+                                                                        className="bg-background border-border/50 focus-visible:ring-primary/20 rounded-xl"
+                                                                    />
+                                                                </div>
+                                                                <div className="space-y-2">
+                                                                    <Label htmlFor="postalCode" className="text-sm font-medium">PSČ <span className="text-red-500">*</span></Label>
+                                                                    <Input
+                                                                        id="postalCode"
+                                                                        name="postalCode"
+                                                                        value={customerInfo.postalCode}
+                                                                        onChange={handleInputChange}
+                                                                        placeholder="110 00"
+                                                                        className="bg-background border-border/50 focus-visible:ring-primary/20 rounded-xl"
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        </motion.div>
                                                     )}
                                                 </div>
                                             )}
@@ -636,18 +652,17 @@ export default function Checkout() {
                                                     </p>
                                                 </div>
                                             ) : (
-                                                <div className="grid grid-cols-1 gap-4">
+                                                <div role="radiogroup" aria-label="Způsob platby" className="grid grid-cols-1 gap-4">
                                                     {paymentMethods.map(method => {
                                                         const isSelected = selectedPayment === method.id;
                                                         return (
-                                                            <div
+                                                            <label
                                                                 key={method.id}
-                                                                onClick={() => setSelectedPayment(method.id)}
-                                                                className={`cursor-pointer relative overflow-hidden flex items-center p-5 rounded-2xl border transition-all duration-300 ${isSelected
+                                                                className={`cursor-pointer focus-within:ring-2 focus-within:ring-primary relative overflow-hidden flex items-center p-5 rounded-2xl border transition-all duration-300 ${isSelected
                                                                     ? 'border-primary bg-primary/5 shadow-sm ring-1 ring-primary/20'
                                                                     : 'border-border/50 bg-background hover:border-primary/50 hover:shadow-sm'
-                                                                    }`}
-                                                            >
+                                                                    }`}>
+                                                                <input type="radio" className="sr-only" name="paymentMethods" value={method.id} checked={selectedPayment === method.id} onChange={() => setSelectedPayment(method.id)} />
                                                                 <div className={`h-5 w-5 rounded-full border flex-shrink-0 flex items-center justify-center mr-5 transition-colors ${isSelected ? 'border-primary bg-primary' : 'border-muted-foreground bg-transparent'}`}>
                                                                     {isSelected && <div className="h-2 w-2 rounded-full bg-white" />}
                                                                 </div>
@@ -661,7 +676,7 @@ export default function Checkout() {
                                                                     <p className={`font-semibold text-lg ${isSelected ? 'text-primary' : 'text-foreground'}`}>{method.name}</p>
                                                                     <p className="text-sm text-muted-foreground">{method.description}</p>
                                                                 </div>
-                                                            </div>
+                                                            </label>
                                                         );
                                                     })}
                                                 </div>
@@ -751,7 +766,7 @@ export default function Checkout() {
                                             ) : (
                                                 <Button
                                                     onClick={handleSubmitOrder}
-                                                    disabled={!isStepValid(step) || !termsAccepted || isSubmitting}
+                                                    disabled={!canReachStep(4) || !termsAccepted || isSubmitting}
                                                     className="rounded-full px-8 bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg hover:shadow-xl transition-all min-w-[200px]"
                                                 >
                                                     {isSubmitting ? (

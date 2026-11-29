@@ -15,7 +15,7 @@ import {
   GoogleAuthProvider,
   signInWithPopup
 } from 'firebase/auth';
-import { doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../config';
 
 // Константы для коллекций
@@ -50,29 +50,7 @@ export const signInWithGoogle = async (): Promise<User & { firebaseUser: Firebas
     const result = await signInWithPopup(auth, provider);
     const { user } = result;
 
-    // Проверяем, есть ли пользователь в Firestore
-    const userDoc = await getDoc(doc(db, USERS_COLLECTION, user.uid));
-    if (userDoc.exists()) {
-      return {
-        id: user.uid,
-        email: user.email || '',
-        displayName: user.displayName || '',
-        photoURL: user.photoURL || '',
-        ...userDoc.data(),
-        firebaseUser: user
-      };
-    } else {
-      // Если нет, создаём новую запись
-      const userData: User = {
-        id: user.uid,
-        email: user.email || '',
-        displayName: user.displayName || '',
-        photoURL: user.photoURL || '',
-        isAdmin: false
-      };
-      await setDoc(doc(db, USERS_COLLECTION, user.uid), userData);
-      return { ...userData, firebaseUser: user };
-    }
+    return await hydrateUser(user);
   } catch (error) {
     console.error('Google sign-in error:', error);
     throw error;
@@ -98,20 +76,12 @@ export const registerUser = async (
     // Отправляем email для верификации
     await sendEmailVerification(user);
 
-    // Создаем запись пользователя в Firestore
-    const userData: User = {
-      id: user.uid,
-      email: user.email || email,
-      displayName: displayName || user.displayName || '',
-      photoURL: user.photoURL || '',
-      isAdmin: false,
-      status: 'active',
-      createdAt: new Date()
-    };
-
-    await setDoc(doc(db, USERS_COLLECTION, user.uid), userData);
-
-    return { ...userData, firebaseUser: user };
+    const profile = await hydrateUser(user);
+    if (displayName !== undefined) {
+      await updateUserProfile(user.uid, { displayName });
+      profile.displayName = displayName;
+    }
+    return profile;
   } catch (error) {
     console.error('Error registering user: ', error);
     throw error;
@@ -127,31 +97,7 @@ export const loginUser = async (
     const credential = await signInWithEmailAndPassword(auth, email, password);
     const { user } = credential;
 
-    // Получаем дополнительные данные из Firestore
-    const userDoc = await getDoc(doc(db, USERS_COLLECTION, user.uid));
-
-    if (userDoc.exists()) {
-      return {
-        id: user.uid,
-        email: user.email || email,
-        displayName: user.displayName || '',
-        photoURL: user.photoURL || '',
-        ...userDoc.data(),
-        firebaseUser: user
-      };
-    } else {
-      // Если нет записи в Firestore, создаем ее
-      const userData: User = {
-        id: user.uid,
-        email: user.email || email,
-        displayName: user.displayName || '',
-        photoURL: user.photoURL || '',
-        isAdmin: false
-      };
-
-      await setDoc(doc(db, USERS_COLLECTION, user.uid), userData);
-      return { ...userData, firebaseUser: user };
-    }
+    return await hydrateUser(user);
   } catch (error) {
     console.error('Error logging in: ', error);
     throw error;
@@ -170,15 +116,36 @@ export const logoutUser = async (): Promise<void> => {
 
 // Преобразует Firebase user + Firestore-документ в нашу User-модель.
 // Если документа нет — создаёт минимальный.
-async function hydrateUser(user: FirebaseUser): Promise<User & { firebaseUser: FirebaseUser }> {
-  const userDoc = await getDoc(doc(db, USERS_COLLECTION, user.uid));
+// Share concurrent login/hydration work to preserve the initial createdAt.
+const hydrationRequests = new Map<string, Promise<User & { firebaseUser: FirebaseUser }>>();
+
+function hydrateUser(user: FirebaseUser): Promise<User & { firebaseUser: FirebaseUser }> {
+  const pending = hydrationRequests.get(user.uid);
+  if (pending) return pending;
+  const request = loadUserProfile(user).finally(() => hydrationRequests.delete(user.uid));
+  hydrationRequests.set(user.uid, request);
+  return request;
+}
+
+async function loadUserProfile(user: FirebaseUser): Promise<User & { firebaseUser: FirebaseUser }> {
+  const userRef = doc(db, USERS_COLLECTION, user.uid);
+  const userDoc = await getDoc(userRef);
   if (userDoc.exists()) {
+    const data = userDoc.data();
+    if (data.status === 'blocked') {
+      await signOut(auth);
+      throw new Error('Váš účet byl zablokován. Kontaktujte prosím podporu.');
+    }
+    await updateDoc(userRef, {
+      lastLogin: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
     return {
+      ...data,
       id: user.uid,
       email: user.email || '',
-      displayName: user.displayName || '',
-      photoURL: user.photoURL || '',
-      ...userDoc.data(),
+      displayName: data.displayName ?? user.displayName ?? '',
+      photoURL: data.photoURL ?? user.photoURL ?? '',
       firebaseUser: user,
     };
   }
@@ -188,8 +155,15 @@ async function hydrateUser(user: FirebaseUser): Promise<User & { firebaseUser: F
     displayName: user.displayName || '',
     photoURL: user.photoURL || '',
     isAdmin: false,
+    status: 'active',
+    createdAt: new Date(),
   };
-  await setDoc(doc(db, USERS_COLLECTION, user.uid), userData);
+  await setDoc(userRef, {
+    ...userData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    lastLogin: serverTimestamp(),
+  }, { merge: true });
   return { ...userData, firebaseUser: user };
 }
 
@@ -217,14 +191,20 @@ export const getCurrentUser = (): Promise<(User & { firebaseUser: FirebaseUser }
 export const subscribeToAuthChanges = (
   onChange: (user: (User & { firebaseUser: FirebaseUser }) | null) => void
 ): (() => void) => {
-  return onAuthStateChanged(auth, async (user) => {
+  let revision = 0;
+  const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    const currentRevision = ++revision;
     try {
-      onChange(user ? await hydrateUser(user) : null);
+      const hydrated = user ? await hydrateUser(user) : null;
+      if (currentRevision === revision && auth.currentUser?.uid === user?.uid) {
+        onChange(hydrated);
+      }
     } catch (error) {
       console.error('Error hydrating user from auth change:', error);
-      onChange(null);
+      if (currentRevision === revision) onChange(null);
     }
   });
+  return () => { revision++; unsubscribe(); };
 };
 
 // Ре-аутентификация с текущим паролем. Требуется Firebase перед
@@ -233,7 +213,7 @@ export const subscribeToAuthChanges = (
 export const reauthenticateWithPassword = async (currentPassword: string): Promise<void> => {
   const user = auth.currentUser;
   if (!user || !user.email) {
-    throw new Error('Пользователь не авторизован или у аккаунта нет email (например Google).');
+    throw new Error('Nejste přihlášeni nebo účet nemá e-mailovou adresu.');
   }
   const credential = EmailAuthProvider.credential(user.email, currentPassword);
   await reauthenticateWithCredential(user, credential);
@@ -250,35 +230,44 @@ export const updateUserProfile = async (
   try {
     const user = auth.currentUser;
 
-    if (!user) {
-      throw new Error('User not authenticated');
+    if (!user || user.uid !== userId) {
+      throw new Error('Nejste přihlášeni k tomuto účtu.');
     }
 
     const emailChanged = !!userData.email && userData.email !== user.email;
     if (emailChanged) {
       if (!currentPassword) {
-        const err = new Error('Для изменения email нужен текущий пароль.');
+        const err = new Error('Pro změnu e-mailu zadejte aktuální heslo.');
         (err as Error & { code?: string }).code = 'auth/current-password-required';
         throw err;
       }
       await reauthenticateWithPassword(currentPassword);
     }
 
-    // Обновляем данные в Firestore
-    await updateDoc(doc(db, USERS_COLLECTION, userId), userData);
-
-    // Обновляем данные в Firebase Auth, если они предоставлены
-    if (userData.displayName) {
-      await updateProfile(user, { displayName: userData.displayName });
+    // Explicit allowlist: caller input must never change roles, status or createdAt.
+    const changes: Partial<User> = {};
+    if (typeof userData.displayName === 'string') changes.displayName = userData.displayName;
+    if (typeof userData.photoURL === 'string') changes.photoURL = userData.photoURL;
+    if (typeof userData.phoneNumber === 'string') changes.phoneNumber = userData.phoneNumber;
+    if (userData.address && typeof userData.address === 'object') {
+      changes.address = {};
+      for (const key of ['street', 'city', 'postalCode', 'country'] as const) {
+        const value = userData.address[key];
+        if (typeof value === 'string') changes.address[key] = value;
+      }
     }
-
-    if (userData.photoURL) {
-      await updateProfile(user, { photoURL: userData.photoURL });
-    }
-
     if (emailChanged && userData.email) {
       await updateEmail(user, userData.email);
+      changes.email = userData.email;
     }
+    const authChanges: { displayName?: string; photoURL?: string } = {};
+    if (changes.displayName !== undefined) authChanges.displayName = changes.displayName;
+    if (changes.photoURL !== undefined) authChanges.photoURL = changes.photoURL;
+    if (Object.keys(authChanges).length > 0) await updateProfile(user, authChanges);
+    await updateDoc(doc(db, USERS_COLLECTION, userId), {
+      ...changes,
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     console.error('Error updating user profile: ', error);
     throw error;

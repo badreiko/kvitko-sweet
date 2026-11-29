@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Facebook, Instagram, Mail, MapPin, Phone, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,10 +11,48 @@ import { toast } from "sonner";
 const Footer = () => {
   const [settings, setSettings] = useState<SiteSettings>(defaultSettings);
   const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [companyFax, setCompanyFax] = useState("");
   const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const handledNewsletterRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const status = params.get("newsletter");
+    if (!status) {
+      handledNewsletterRef.current = null;
+      return;
+    }
+    const key = `${location.pathname}${location.search}`;
+    if (handledNewsletterRef.current === key) return;
+    handledNewsletterRef.current = key;
+
+    if (status === "confirmed") {
+      toast.success("Odběr novinek byl potvrzen. Děkujeme!");
+    } else if (status === "expired") {
+      toast.error("Platnost odkazu vypršela. Přihlaste se prosím k odběru znovu.");
+    } else if (status === "invalid") {
+      toast.error("Odkaz pro potvrzení není platný.");
+    } else if (status === "error") {
+      toast.error("Potvrzení se nepodařilo dokončit. Zkuste to prosím později.");
+    }
+
+    params.delete("newsletter");
+    const nextSearch = params.toString();
+    navigate(
+      {
+        pathname: location.pathname,
+        search: nextSearch ? `?${nextSearch}` : "",
+        hash: location.hash,
+      },
+      { replace: true }
+    );
+  }, [location.pathname, location.search, location.hash, navigate]);
 
   const handleNewsletterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (newsletterSubmitting) return;
     const email = newsletterEmail.trim();
     if (!email || !email.includes("@")) {
       toast.error("Zadejte platný e-mail.");
@@ -25,15 +63,19 @@ const Footer = () => {
       const res = await fetch("/.netlify/functions/newsletter-signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, company_fax: companyFax }),
       });
-      const data = await res.json().catch(() => ({ message: "Odpověď serveru není JSON" }));
-      if (!res.ok) throw new Error(data.message || "Chyba serveru");
-      toast.success(data.message || "Děkujeme!");
+      const data: { error?: string } = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(typeof data?.error === "string" ? data.error : "Nepodařilo se přihlásit k odběru. Zkuste to prosím znovu.");
+        return;
+      }
+      toast.success("Zkontrolujte svůj e-mail a potvrďte odběr.");
       setNewsletterEmail("");
+      setCompanyFax("");
     } catch (err) {
       console.error("Newsletter signup failed:", err);
-      toast.error(err instanceof Error ? err.message : "Nepodařilo se přihlásit k odběru.");
+      toast.error("Nepodařilo se přihlásit k odběru. Zkuste to prosím znovu.");
     } finally {
       setNewsletterSubmitting(false);
     }
@@ -107,7 +149,7 @@ const Footer = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/about" className="text-muted-foreground hover:text-foreground transition-colors">
+                <Link to="/contact" className="text-muted-foreground hover:text-foreground transition-colors">
                   O nás
                 </Link>
               </li>
@@ -129,18 +171,18 @@ const Footer = () => {
                   {settings.address || "Adresa není nastavena"}
                 </span>
               </li>
-              <li className="flex items-center gap-3">
+              {settings.contactPhone?.trim() && <li className="flex items-center gap-3">
                 <Phone className="h-5 w-5 text-primary shrink-0" />
                 <a href={`tel:${settings.contactPhone}`} className="text-muted-foreground hover:text-foreground transition-colors">
                   {settings.contactPhone || "Telefon není nastaven"}
                 </a>
-              </li>
-              <li className="flex items-center gap-3">
+              </li>}
+              {settings.contactEmail?.trim() && <li className="flex items-center gap-3">
                 <Mail className="h-5 w-5 text-primary shrink-0" />
                 <a href={`mailto:${settings.contactEmail}`} className="text-muted-foreground hover:text-foreground transition-colors">
                   {settings.contactEmail || "Email není nastaven"}
                 </a>
-              </li>
+              </li>}
             </ul>
             <div className="mt-4">
               <h4 className="font-medium mb-2">Otevírací doba</h4>
@@ -164,12 +206,17 @@ const Footer = () => {
           <div className="lg:col-span-1">
             <h3 className="text-lg font-serif font-bold mb-5">Odběr novinek</h3>
             <p className="text-muted-foreground mb-4 leading-relaxed">
-              Přihlaste se k odběru novinek a získejte <span className="font-bold text-primary">slevu 10 %</span> na první nákup.
+              Přihlaste se k odběru novinek a jako první se dozvíte o nových kyticích a sezónních kolekcích.
             </p>
             <form onSubmit={handleNewsletterSubmit} className="flex gap-2">
+              <div aria-hidden="true" className="absolute left-[-9999px] h-0 w-0 overflow-hidden opacity-0">
+                <input name="company_fax" value={companyFax} onChange={(e) => setCompanyFax(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" />
+              </div>
               <Input
+                aria-label="E-mail pro odběr novinek"
                 placeholder="Váš e-mail"
                 type="email"
+                maxLength={254}
                 required
                 value={newsletterEmail}
                 onChange={(e) => setNewsletterEmail(e.target.value)}
@@ -188,9 +235,6 @@ const Footer = () => {
                 )}
               </Button>
             </form>
-            <p className="text-xs text-muted-foreground mt-3">
-              Slevový kód přijde e-mailem. Platnost 30 dní.
-            </p>
           </div>
         </div>
 

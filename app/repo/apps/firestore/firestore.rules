@@ -1,30 +1,85 @@
 rules_version = '2';
 
+// Правила Firestore для kvitko-sweet.
+//
+// Принципы:
+//   * Админ = документ users/{uid} с полем isAdmin == true и status != 'blocked'
+//     (custom claims проект НЕ использует — см. authService.isUserAdmin /
+//     ProtectedRoute). Заблокированный пользователь (status == 'blocked') не
+//     считается ни админом, ни активным клиентом и не может писать в БД.
+//   * Нет catch-all правила: всё, что не описано явно, запрещено всем,
+//     включая админа. Новую коллекцию нужно добавить сюда осознанно.
+//   * Netlify-функции работают через Admin SDK и эти правила обходят
+//     (заказы, orderCounters, rateLimits пишутся только сервером).
+//   * Rules не фильтры: публичные list-запросы к blogPosts и testimonials
+//     ОБЯЗАНЫ фильтровать по published == true и isActive == true
+//     соответственно — нефильтрованный запрос отклоняется целиком.
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ── Функция проверки админа ────────────────────────────────────────
-    //
-    // Приложение хранит флаг в `users/{uid}.isAdmin` (Firestore-поле).
-    // Раньше правила проверяли `request.auth.token.admin == true` — это
-    // custom claim, который надо выставлять из Cloud Functions.
-    // Если функция не настроена (наш случай), в UI админка открывается,
-    // но любые записи отклоняются rules → «Missing or insufficient
-    // permissions». Единый источник истины — Firestore-документ.
-    //
-    // isAdmin() читает документ пользователя. Firestore тарифицирует
-    // это чтение, но с учётом кэша rules это ≤ 1 чтение на запрос.
+    // ── Общие хелперы ──────────────────────────────────────────────────
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isAdmin() {
-      return isSignedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true;
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
     }
 
-    // ── Публичные коллекции ────────────────────────────────────────────
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    // Активный пользователь: документ users/{uid} существует и не заблокирован.
+    // Один get() без отдельного exists(): при отсутствии документа get() даёт
+    // ошибку, что трактуется правилами как отказ.
+    function isActiveUser() {
+      return isSignedIn()
+        && get(userPath(request.auth.uid)).data.get('status', 'active') != 'blocked';
+    }
+
+    function isAdmin() {
+      return isActiveUser()
+        && get(userPath(request.auth.uid)).data.get('isAdmin', false) == true;
+    }
+
+    // Владелец существующего документа (поле userId может отсутствовать —
+    // например у гостевых заказов; тогда выражение даёт ошибку = отказ, и
+    // доступ остаётся только у админа). Прямое обращение к полю, а не
+    // .get(): так rules могут сопоставить list-запрос where('userId','==',uid).
+    function isResourceOwner() {
+      return isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function isShortString(value, maxLen) {
+      return value is string && value.size() <= maxLen;
+    }
+
+    function isNonEmptyString(value, maxLen) {
+      return value is string && value.size() > 0 && value.size() <= maxLen;
+    }
+
+    function optionalShortString(data, field, maxLen) {
+      return !(field in data) || isShortString(data[field], maxLen);
+    }
+
+    function blogPostExists(postId) {
+      return postId is string
+        && postId.size() > 0
+        && postId.size() <= 128
+        && exists(/databases/$(database)/documents/blogPosts/$(postId));
+    }
+
+    // ── Каталог / контент витрины: читают все, пишет админ ────────────
     match /products/{productId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -35,14 +90,17 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Единый источник цветов для /custom-bouquet и /admin/flowers.
     match /flowers/{flowerId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    match /blogPosts/{postId} {
-      allow read: if resource.data.published == true || isAdmin();
-      allow write: if isAdmin();
+    // Legacy-коллекция (bouquetFlowerService). Витрина её не читает
+    // (getAllFlowersForBouquet читает `flowers`), остался только админский
+    // скрипт scripts/updateFlower.ts.
+    match /bouquetFlowers/{flowerId} {
+      allow read, write: if isAdmin();
     }
 
     match /blogTags/{tagId} {
@@ -50,100 +108,261 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Public testimonials queries must filter isActive == true; admins read all.
     match /testimonials/{testimonialId} {
-      allow read: if true;
+      allow read: if resource.data.get('isActive', false) == true || isAdmin();
       allow write: if isAdmin();
     }
 
-    match /reviews/{reviewId} {
-      allow read: if true;
-      allow create: if isSignedIn();
-      allow update, delete: if isSignedIn() &&
-                            (request.auth.uid == resource.data.userId || isAdmin());
-    }
-
-    // ── Комментарии блога: любой авторизованный создаёт, админ модерирует
-    match /blogComments/{commentId} {
-      allow read: if resource.data.status == 'approved' || isAdmin() ||
-                    (isSignedIn() && request.auth.uid == resource.data.userId);
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin() ||
-                            (isSignedIn() && request.auth.uid == resource.data.userId);
-    }
-
-    // ── Пользовательские данные ────────────────────────────────────────
-    match /users/{userId} {
-      // Читать/писать может сам пользователь или админ.
-      // ВАЖНО: пользователь НЕ может писать себе isAdmin=true (privilege
-      // escalation). request.resource.data.isAdmin == resource.data.isAdmin
-      // блокирует изменение флага при апдейте.
-      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
-      allow create: if isSignedIn() && request.auth.uid == userId &&
-                    (request.resource.data.isAdmin == false ||
-                     !('isAdmin' in request.resource.data));
-      allow update: if (isSignedIn() && request.auth.uid == userId &&
-                        request.resource.data.isAdmin == resource.data.isAdmin) ||
-                    isAdmin();
-      allow delete: if isAdmin();
-    }
-
-    // ── Корзины: только владелец, админ смотрит через отдельный маршрут
-    match /carts/{userId} {
-      allow read, write: if isSignedIn() && request.auth.uid == userId;
-      allow read: if isAdmin();
-    }
-
-    // ── Заказы ─────────────────────────────────────────────────────────
-    match /orders/{orderId} {
-      allow create: if isSignedIn();
-      allow read, update: if isSignedIn() &&
-                          (request.auth.uid == resource.data.userId || isAdmin());
-      allow delete: if isAdmin();
-    }
-
-    match /customBouquets/{bouquetId} {
-      allow create: if isSignedIn();
-      allow read, update, delete: if isSignedIn() &&
-                                  (request.auth.uid == resource.data.userId || isAdmin());
-    }
-
-    // Счётчики номеров заказов (транзакционный инкремент при create order).
-    match /orderCounters/{day} {
-      allow read, write: if isSignedIn();
-    }
-
-    // ── Настройки сайта, зоны доставки, магазины, платежи ─────────────
     match /settings/{docId} {
       allow read: if true;
       allow write: if isAdmin();
     }
-    match /deliveryZones/{zoneId} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-    match /paymentMethods/{methodId} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
+
     match /stores/{storeId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // ── Аналитика блога: пишет фронт, читает админ
-    match /blogAnalytics/{docId} {
-      allow read: if isAdmin();
-      allow create: if true;  // трекинг просмотров работает и для гостей
-    }
-    match /blogInteractions/{docId} {
-      allow read: if isAdmin() ||
-                    (isSignedIn() && request.auth.uid == resource.data.userId);
-      allow create, delete: if isSignedIn() && request.auth.uid == request.resource.data.userId;
+    match /deliveryZones/{zoneId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
-    // Default deny — всё, что не описано выше, доступно только админу.
-    match /{document=**} {
-      allow read, write: if isAdmin();
+    match /deliveryOptions/{optionId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
+
+    match /paymentMethods/{methodId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /faq/{faqId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ── Блог ───────────────────────────────────────────────────────────
+    //
+    // Public blog queries must filter published == true; admins also read drafts.
+    match /blogPosts/{postId} {
+      allow read: if resource.data.get('published', false) == true || isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isPublishedPost() && isViewIncrement())
+        || (isActiveUser() && isPublishedPost() && isLikeCountChange());
+
+      function isPublishedPost() {
+        return resource.data.get('published', false) == true;
+      }
+
+      // recordPostView: { viewCount: increment(1), updatedAt: serverTimestamp() }
+      function isViewIncrement() {
+        return changedKeys().hasOnly(['viewCount', 'updatedAt'])
+          && incoming().viewCount == resource.data.get('viewCount', 0) + 1
+          && incoming().get('updatedAt', null) == request.time;
+      }
+
+      // recordPostInteraction(LIKE) / removePostInteraction(LIKE):
+      // { likeCount: increment(±1), updatedAt: serverTimestamp() }
+      function isLikeCountChange() {
+        return changedKeys().hasOnly(['likeCount', 'updatedAt'])
+          && (incoming().likeCount == resource.data.get('likeCount', 0) + 1
+              || incoming().likeCount == resource.data.get('likeCount', 0) - 1)
+          && incoming().likeCount >= 0
+          && incoming().get('updatedAt', null) == request.time;
+      }
+    }
+
+    // Просмотры (blogAnalyticsService: коллекция `blogViews`).
+    // Создаёт любой посетитель (гостевой трекинг), читает админ; свой
+    // просмотр может прочитать сам пользователь (дедуп-запрос по userId).
+    match /blogViews/{viewId} {
+      allow read: if isAdmin() || isResourceOwner();
+      allow create: if isValidView();
+      allow update, delete: if isAdmin();
+
+      function isValidView() {
+        let d = incoming();
+        return d.keys().hasOnly(['postId', 'userId', 'ip', 'userAgent', 'referer', 'createdAt'])
+          && d.keys().hasAll(['postId', 'ip', 'userAgent', 'createdAt'])
+          && isShortString(d.ip, 64)
+          && isShortString(d.userAgent, 1024)
+          && optionalShortString(d, 'referer', 2048)
+          && (!('userId' in d) || (isOwner(d.userId) && isActiveUser()))
+          && d.createdAt == request.time
+          && blogPostExists(d.postId);
+      }
+    }
+
+    // Лайки. Только авторизованные (как и раньше), только свой userId.
+    // Типы comment/share в коде не используются — не разрешены.
+    match /blogInteractions/{interactionId} {
+      allow read: if isAdmin() || isResourceOwner();
+      allow create: if isActiveUser() && isValidInteraction();
+      allow delete: if isAdmin() || (isResourceOwner() && isActiveUser());
+      allow update: if isAdmin();
+
+      function isValidInteraction() {
+        let d = incoming();
+        return d.keys().hasOnly(['postId', 'type', 'userId', 'createdAt'])
+          && d.keys().hasAll(['postId', 'type', 'userId', 'createdAt'])
+          && d.userId == request.auth.uid
+          && d.type == 'like'
+          && d.createdAt == request.time
+          && blogPostExists(d.postId);
+      }
+    }
+
+    // Комментарии блога: создаёт авторизованный пользователь от своего
+    // имени и только в статусе pending; модерирует (update) только админ.
+    match /blogComments/{commentId} {
+      allow read: if resource.data.status == 'approved'
+        || isAdmin()
+        || isResourceOwner();
+      allow create: if isActiveUser() && isValidComment();
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (isResourceOwner() && isActiveUser());
+
+      function isValidComment() {
+        let d = incoming();
+        return d.keys().hasOnly(['postId', 'userId', 'author', 'email', 'content',
+                                 'status', 'createdAt', 'updatedAt'])
+          && d.keys().hasAll(['postId', 'userId', 'author', 'content', 'status', 'createdAt'])
+          && d.userId == request.auth.uid
+          && d.status == 'pending'
+          && isNonEmptyString(d.author, 100)
+          && optionalShortString(d, 'email', 254)
+          && isNonEmptyString(d.content, 5000)
+          && d.createdAt == request.time
+          && (!('updatedAt' in d) || d.updatedAt == request.time)
+          && blogPostExists(d.postId);
+      }
+    }
+
+    // Отзывы о товарах (в src/ сейчас НЕ используются — отзывы берутся из
+    // testimonials). Оставлено строгое правило на будущее: создать можно
+    // только от своего имени и только pending; модерация — админ.
+    match /reviews/{reviewId} {
+      allow read: if resource.data.status == 'approved'
+        || isAdmin()
+        || isResourceOwner();
+      allow create: if isActiveUser()
+        && incoming().get('userId', null) == request.auth.uid
+        && incoming().get('status', null) == 'pending'
+        && !incoming().keys().hasAny(['approvedAt', 'rejectedAt', 'replyContent', 'repliedAt'])
+        && (!('rating' in incoming())
+            || (incoming().rating is int && incoming().rating >= 1 && incoming().rating <= 5));
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (isResourceOwner() && isActiveUser());
+    }
+
+    // ── Пользователи ───────────────────────────────────────────────────
+    //
+    // Пользователь создаёт свой документ при регистрации (без проверки
+    // isActiveUser, так как документа ещё нет) и, пока не заблокирован,
+    // правит его, но не может выставить или изменить isAdmin и status
+    // (блокировку) и не может изменить createdAt после того, как оно
+    // записано. Админ управляет другими пользователями, но не может
+    // менять собственные isAdmin/status и не может удалить собственный
+    // документ (защита от случайной самоблокировки/самоудаления).
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAdmin() || (isOwner(userId) && isValidSelfCreate());
+      allow update: if (isAdmin() && !(isOwner(userId) && changedKeys().hasAny(['isAdmin', 'status'])))
+        || (!isAdmin() && isOwner(userId) && isActiveUser() && isValidSelfUpdate());
+      allow delete: if isAdmin() && !isOwner(userId);
+
+      function userFields() {
+        return ['id', 'email', 'displayName', 'photoURL', 'phoneNumber', 'phone',
+                'address', 'isAdmin', 'status', 'createdAt', 'updatedAt', 'lastLogin'];
+      }
+
+      // registerUser / signInWithGoogle / loginUser / hydrateUser (authService)
+      function isValidSelfCreate() {
+        let d = incoming();
+        return d.keys().hasOnly(userFields())
+          && d.get('id', userId) == userId
+          && d.get('isAdmin', false) == false
+          && d.get('status', 'active') == 'active'
+          && (!('createdAt' in d) || d.createdAt is timestamp);
+      }
+
+      // authService.updateUserProfile (displayName/phoneNumber/address/email/
+      // photoURL) и повторный setDoc из hydrateUser при гонке с registerUser.
+      function isValidSelfUpdate() {
+        let d = incoming();
+        return changedKeys().hasOnly(userFields())
+          && d.get('id', userId) == userId
+          && d.get('isAdmin', false) == resource.data.get('isAdmin', false)
+          && d.get('status', 'active') == resource.data.get('status', 'active')
+          && isCreatedAtPreserved();
+      }
+
+      // createdAt: если уже есть — менять нельзя (удаление при полном
+      // setDoc без поля допускается, см. гонку register/hydrate); если ещё
+      // нет — можно добавить timestamp.
+      function isCreatedAtPreserved() {
+        let d = incoming();
+        return ('createdAt' in resource.data)
+          ? (!('createdAt' in d) || d.createdAt == resource.data.createdAt)
+          : (!('createdAt' in d) || d.createdAt is timestamp);
+      }
+    }
+
+    // ── Корзины: только владелец; админ может читать ──────────────────
+    match /carts/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create, update: if isOwner(userId) && isActiveUser()
+        && incoming().keys().hasOnly(['items', 'updatedAt'])
+        && incoming().items is list;
+      allow delete: if (isOwner(userId) && isActiveUser()) || isAdmin();
+    }
+
+    // ── Заказы ─────────────────────────────────────────────────────────
+    // Создаются ТОЛЬКО сервером (Netlify function + Admin SDK).
+    match /orders/{orderId} {
+      allow read: if isAdmin() || isResourceOwner();
+      allow create: if false;
+      allow update, delete: if isAdmin();
+    }
+
+    // Счётчики номеров заказов и rate-limit — только Admin SDK.
+    match /orderCounters/{docId} {
+      allow read, write: if false;
+    }
+    match /rateLimits/{docId} {
+      allow read, write: if false;
+    }
+
+    // Сохранённые пользовательские букеты (CustomBouquet.tsx →
+    // orderService.createCustomBouquet). Цена здесь информативная; цену
+    // заказа обязан пересчитывать сервер.
+    match /customBouquets/{bouquetId} {
+      allow read: if isAdmin() || isResourceOwner();
+      allow create: if isActiveUser() && isValidBouquet();
+      allow update, delete: if isAdmin();
+
+      function isValidBouquet() {
+        let d = incoming();
+        return d.keys().hasOnly(['userId', 'flowers', 'wrapping', 'additionalItems',
+                                 'message', 'totalPrice', 'status', 'createdAt'])
+          && d.keys().hasAll(['userId', 'flowers', 'totalPrice', 'status', 'createdAt'])
+          && d.userId == request.auth.uid
+          && d.flowers is list
+          && d.flowers.size() <= 100
+          && (!('wrapping' in d) || d.wrapping is map)
+          && (!('additionalItems' in d) || (d.additionalItems is list && d.additionalItems.size() <= 100))
+          && optionalShortString(d, 'message', 2000)
+          && d.totalPrice is number
+          && d.totalPrice >= 0
+          && d.status in ['draft', 'submitted']
+          && d.createdAt == request.time;
+      }
+    }
+
+    // Default deny: правила без явного match не дают доступа никому.
   }
 }

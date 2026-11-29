@@ -4,7 +4,6 @@ import {
   ChevronRight,
   Truck,
   ShoppingBag,
-  Heart,
   Share,
   Check,
   Minus,
@@ -25,6 +24,7 @@ import { Product } from "@/firebase/services/productService";
 import { getActiveTestimonials, Testimonial } from "@/firebase/services/testimonialService";
 import { averageRating, reviewsLabel, reviewsForProduct } from "@/lib/productReviews";
 import { motion, AnimatePresence } from "framer-motion";
+import { effectivePrice, originalPrice } from "@/lib/catalogFilters";
 
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
@@ -48,15 +48,27 @@ export default function ProductDetail() {
 
   // Načtení produktu
   useEffect(() => {
+    let cancelled = false;
+    setProduct(null);
+    setRelatedProducts([]);
+    setReviews([]);
+    setCategoryName("");
+    setCategorySlug("");
+    setQuantity(1);
+    setIsAdded(false);
+    setLoading(true);
     const loadProduct = async () => {
-      if (!id) return;
-
-      setLoading(true);
+      if (!id) {
+        setLoading(false);
+        return;
+      }
       try {
         let productData = await getProductBySlug(id);
+        if (cancelled) return;
 
         if (!productData) {
           productData = await getProductById(id);
+          if (cancelled) return;
         }
 
         if (productData) {
@@ -65,6 +77,7 @@ export default function ProductDetail() {
           if (productData.category) {
             try {
               const category = await getCategoryById(productData.category);
+              if (cancelled) return;
               if (category) {
                 setCategoryName(category.name);
                 setCategorySlug(category.slug);
@@ -76,8 +89,10 @@ export default function ProductDetail() {
                   'gifts': 'Dárky'
                 };
                 setCategoryName(categoryMap[productData.category] || productData.category);
+                setCategorySlug(productData.category);
               }
             } catch (error) {
+              if (cancelled) return;
               console.error("Error loading category:", error);
               setCategoryName(productData.category);
             }
@@ -87,24 +102,27 @@ export default function ProductDetail() {
           // Сначала товары той же категории, затем остальные популярные.
           const current = productData;
           const featured = await getFeaturedProducts(24);
+          if (cancelled) return;
           const related = featured
             .filter(item => item.id !== current.id)
             .sort((a, b) => Number(b.category === current.category) - Number(a.category === current.category));
           setRelatedProducts(related.slice(0, 4));
 
           getActiveTestimonials(100)
-            .then(all => setReviews(reviewsForProduct(all, current.name)))
-            .catch(error => console.error("Error loading reviews:", error));
+            .then(all => { if (!cancelled) setReviews(reviewsForProduct(all, current.name)); })
+            .catch(error => { if (!cancelled) console.error("Error loading reviews:", error); });
         }
       } catch (error) {
+        if (cancelled) return;
         console.error("Error loading product:", error);
         toast.error("Došlo k chybě při načítání produktu");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     loadProduct();
+    return () => { cancelled = true; };
   }, [id]);
 
   const handleAddToCartMorph = async () => {
@@ -142,6 +160,25 @@ export default function ProductDetail() {
     } catch (error) {
       console.error("Error adding to cart:", error);
       toast.error("Nepodařilo se přidat produkt do košíku");
+    }
+  };
+
+  const handleShare = async () => {
+    if (!product) return;
+    const url = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: product.name, url });
+        return;
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Odkaz zkopírován do schránky");
+    } catch {
+      toast.error("Odkaz se nepodařilo zkopírovat");
     }
   };
 
@@ -238,7 +275,7 @@ export default function ProductDetail() {
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.5 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute pointer-events-none border-3 border-white rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.3)] z-50 overflow-hidden"
+                    className="absolute pointer-events-none border-[3px] border-white rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.3)] z-50 overflow-hidden"
                     style={{
                       width: 160,
                       height: 160,
@@ -262,10 +299,7 @@ export default function ProductDetail() {
 
             {/* Rychlé akce (Glassmorphic) */}
             <div className="absolute top-6 right-6 flex flex-col gap-3 z-10">
-              <Button variant="secondary" size="icon" className="rounded-full h-12 w-12 bg-white/70 backdrop-blur-md shadow-lg hover:bg-white hover:text-primary transition-all hover:scale-110">
-                <Heart className="h-5 w-5" />
-              </Button>
-              <Button variant="secondary" size="icon" className="rounded-full h-12 w-12 bg-white/70 backdrop-blur-md shadow-lg hover:bg-white hover:text-primary transition-all hover:scale-110">
+              <Button variant="secondary" size="icon" aria-label="Sdílet produkt" onClick={handleShare} className="rounded-full h-12 w-12 bg-white/70 backdrop-blur-md shadow-lg hover:bg-white hover:text-primary transition-all hover:scale-110">
                 <Share className="h-5 w-5" />
               </Button>
             </div>
@@ -296,7 +330,12 @@ export default function ProductDetail() {
               </div>
             )}
 
-            <div className="text-2xl font-semibold mb-6">{product.price} Kč</div>
+            <div className="flex items-baseline gap-2 mb-6">
+              <p className="text-2xl font-semibold">{effectivePrice(product)} Kč</p>
+              {originalPrice(product) !== null && (
+                <p className="text-muted-foreground line-through whitespace-nowrap">{originalPrice(product)} Kč</p>
+              )}
+            </div>
 
             <p className="text-muted-foreground mb-6">
               {product.description}
@@ -444,7 +483,7 @@ export default function ProductDetail() {
               <CardContent className="p-6">
                 <h3 className="text-lg font-semibold mb-4">Doporučení k péči</h3>
 
-                {product.category === 'plants' ? (
+                {categorySlug === 'plants' ? (
                   <div className="space-y-4">
                     <p className="text-muted-foreground">
                       Pro zajištění dlouhého života vaší pokojové rostliny, dodržujte tato doporučení:
@@ -538,7 +577,7 @@ export default function ProductDetail() {
       </div>
 
       {/* Sticky Bottom Bar pro mobily */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 p-4 border-t border-border/40 bg-background/80 backdrop-blur-xl z-50 shadow-[0_-10px_40px_-10px_rgba(0,0,0,0.1)] pb-safe">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 p-4 border-t border-border/40 bg-background/80 backdrop-blur-xl z-50 shadow-[0_-10px_40px_-10px_rgba(0,0,0,0.1)] pb-[env(safe-area-inset-bottom)]">
         <div className="flex items-center justify-between gap-6 max-w-md mx-auto">
           <div className="flex flex-col">
             <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Celkem</span>

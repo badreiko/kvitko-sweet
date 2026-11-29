@@ -9,11 +9,11 @@ import {
   query,
   where,
   orderBy,
-  runTransaction,
   serverTimestamp,
   Timestamp
 } from 'firebase/firestore';
 import { db } from '../config';
+import { computeOrderStats } from '@/lib/orderStats';
 
 // Определение типов для заказов
 export interface OrderItem {
@@ -76,45 +76,127 @@ export interface CustomBouquet {
 // Константы для коллекций
 const ORDERS_COLLECTION = 'orders';
 const CUSTOM_BOUQUETS_COLLECTION = 'customBouquets';
-const ORDER_COUNTERS_COLLECTION = 'orderCounters';
+// Запрос на серверное создание заказа (netlify/functions/create-order.cjs).
+// Цены, склад, доставка, номер заказа и статусы считает сервер — клиент
+// присылает только идентификаторы, количества и контакты.
+export interface CreateOrderRequestItem {
+  kind: 'product' | 'customBouquet';
+  productId?: string;
+  cartItemId?: string;
+  quantity: number;
+  imageUrl?: string;
+  bouquet?: {
+    flowers: { id: string; quantity: number }[];
+    wrappingId?: string;
+    additionalItems: { id: string; quantity: number }[];
+    message?: string;
+  };
+}
 
-// Транзакционная генерация номера заказа (KS-YYYYMMDD-NNN).
-// Counter-документ orderCounters/{YYYYMMDD} хранит текущее значение last,
-// инкремент происходит атомарно в рамках runTransaction.
-const generateOrderNumber = async (): Promise<string> => {
-  const today = new Date();
-  const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
-  const counterRef = doc(db, ORDER_COUNTERS_COLLECTION, dateStr);
+export interface CreateOrderRequest {
+  items: CreateOrderRequestItem[];
+  customer: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone: string;
+    note?: string;
+  };
+  delivery: {
+    type: 'delivery' | 'pickup';
+    zoneId?: string;
+    storeId?: string;
+    address?: { street: string; city: string; postalCode: string };
+  };
+  paymentMethodId: string;
+  /** Klíč idempotence (UUID) — stejný při opakování jednoho pokusu o odeslání. */
+  idempotencyKey?: string;
+  /** Honeypot — vždy prázdný u skutečných kupujících. */
+  company_fax?: string;
+}
 
-  const next = await runTransaction(db, async (tx) => {
-    const snap = await tx.get(counterRef);
-    const current = snap.exists() ? (snap.data().last as number) || 0 : 0;
-    const value = current + 1;
-    tx.set(counterRef, { last: value, updatedAt: serverTimestamp() }, { merge: true });
-    return value;
-  });
-
-  const sequence = String(next).padStart(3, '0');
-  return `KS-${dateStr}-${sequence}`;
+/** Generuje UUID v4 pro idempotenci objednávky (s bezpečným fallbackem na crypto.getRandomValues). */
+export const generateIdempotencyKey = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 
-// Создание нового заказа
-export const createOrder = async (orderData: Omit<Order, 'id' | 'orderNumber' | 'createdAt'>): Promise<string> => {
-  try {
-    const orderNumber = await generateOrderNumber();
+export interface CreateOrderResult {
+  orderId: string;
+  orderNumber: string;
+  totalPrice: number;
+}
 
-    await addDoc(collection(db, ORDERS_COLLECTION), {
-      ...orderData,
-      orderNumber,
-      status: 'pending',
-      createdAt: serverTimestamp()
-    });
-
-    return orderNumber;
-  } catch (error) {
-    console.error('Error creating order: ', error);
-    throw error;
+/** Ошибка create-order с сообщением для покупателя (по-чешски). */
+export class CreateOrderError extends Error {
+  status: number;
+  field?: string;
+  productId?: string;
+  constructor(message: string, status: number, field?: string, productId?: string) {
+    super(message);
+    this.name = 'CreateOrderError';
+    this.status = status;
+    this.field = field;
+    this.productId = productId;
   }
+}
+
+const CREATE_ORDER_ENDPOINT = '/.netlify/functions/create-order';
+const CREATE_ORDER_FALLBACK_MESSAGE = 'Objednávku se nepodařilo vytvořit. Zkuste to prosím znovu.';
+
+// Создание нового заказа через серверную функцию. idToken — Firebase ID token
+// залогиненного пользователя (без него заказ создаётся как гостевой).
+export const createOrder = async (
+  request: CreateOrderRequest,
+  idToken?: string | null
+): Promise<CreateOrderResult> => {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (idToken) headers.Authorization = `Bearer ${idToken}`;
+
+  let response: Response;
+  try {
+    response = await fetch(CREATE_ORDER_ENDPOINT, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(request)
+    });
+  } catch {
+    throw new CreateOrderError('Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.', 0);
+  }
+
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = await response.json();
+  } catch {
+    payload = {};
+  }
+
+  if (!response.ok) {
+    const message = typeof payload.error === 'string' && payload.error ? payload.error : CREATE_ORDER_FALLBACK_MESSAGE;
+    throw new CreateOrderError(
+      message,
+      response.status,
+      typeof payload.field === 'string' ? payload.field : undefined,
+      typeof payload.productId === 'string' ? payload.productId : undefined
+    );
+  }
+
+  if (typeof payload.orderNumber !== 'string' || typeof payload.orderId !== 'string') {
+    throw new CreateOrderError(CREATE_ORDER_FALLBACK_MESSAGE, response.status);
+  }
+
+  return {
+    orderId: payload.orderId,
+    orderNumber: payload.orderNumber,
+    totalPrice: typeof payload.totalPrice === 'number' ? payload.totalPrice : 0
+  };
 };
 
 // Получение заказа по ID
@@ -207,6 +289,7 @@ export interface OrderStats {
   totalOrders: number;
   pendingOrders: number;
   processingOrders: number;
+  readyOrders: number;
   shippedOrders: number;
   deliveredOrders: number;
   cancelledOrders: number;
@@ -221,34 +304,7 @@ export const getOrderStats = async (): Promise<OrderStats> => {
   try {
     const orders = await getAllOrders();
 
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-
-    // Подсчет выручки (только для доставленных заказов)
-    const deliveredOrders = orders.filter(o => o.status === 'delivered');
-
-    const stats: OrderStats = {
-      totalOrders: orders.length,
-      pendingOrders: orders.filter(o => o.status === 'pending').length,
-      processingOrders: orders.filter(o => o.status === 'processing').length,
-      shippedOrders: orders.filter(o => o.status === 'shipped').length,
-      deliveredOrders: deliveredOrders.length,
-      cancelledOrders: orders.filter(o => o.status === 'cancelled').length,
-      totalRevenue: deliveredOrders.reduce((sum, o) => sum + (o.totalPrice || 0), 0),
-      todayRevenue: deliveredOrders
-        .filter(o => o.createdAt >= startOfToday)
-        .reduce((sum, o) => sum + (o.totalPrice || 0), 0),
-      weekRevenue: deliveredOrders
-        .filter(o => o.createdAt >= startOfWeek)
-        .reduce((sum, o) => sum + (o.totalPrice || 0), 0),
-      monthRevenue: deliveredOrders
-        .filter(o => o.createdAt >= startOfMonth)
-        .reduce((sum, o) => sum + (o.totalPrice || 0), 0)
-    };
-
-    return stats;
+    return computeOrderStats(orders);
   } catch (error) {
     console.error('Error getting order stats: ', error);
     throw error;

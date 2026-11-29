@@ -8,21 +8,23 @@ import { motion, AnimatePresence } from "framer-motion";
 
 interface CartDrawerProps {
     children: React.ReactNode;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
 }
 
-export function CartDrawer({ children }: CartDrawerProps) {
+export function CartDrawer({ children, open, onOpenChange }: CartDrawerProps) {
     const { cart, removeFromCart, updateQuantity, getTotal, getItemsCount } = useCart();
     const itemsCount = getItemsCount();
 
     return (
-        <Sheet>
+        <Sheet open={open} onOpenChange={onOpenChange}>
             <SheetTrigger asChild>
                 {children}
             </SheetTrigger>
             <SheetContent className="w-full sm:max-w-md flex flex-col h-full bg-background/95 backdrop-blur-xl border-l-white/20 shadow-2xl z-[100]">
                 <SheetHeader className="pb-4 border-b border-border/50">
                     <SheetTitle className="flex items-center gap-2 text-2xl font-serif">
-                        <ShoppingBag className="h-6 w-6 text-primary" />
+                        <ShoppingBag aria-hidden="true" className="h-6 w-6 text-primary" />
                         Váš košík
                         <span className="ml-auto text-sm font-sans font-normal text-muted-foreground bg-secondary/50 px-2 py-0.5 rounded-full">
                             {itemsCount} {itemsCount === 1 ? 'položka' : itemsCount > 1 && itemsCount < 5 ? 'položky' : 'položek'}
@@ -40,7 +42,7 @@ export function CartDrawer({ children }: CartDrawerProps) {
                                 className="flex flex-col items-center justify-center h-full text-center space-y-4"
                             >
                                 <div className="w-20 h-20 bg-secondary/50 rounded-full flex items-center justify-center mb-2">
-                                    <ShoppingBag className="h-10 w-10 text-muted-foreground" />
+                                    <ShoppingBag aria-hidden="true" className="h-10 w-10 text-muted-foreground" />
                                 </div>
                                 <h3 className="text-xl font-medium">Košík je prázdný</h3>
                                 <p className="text-muted-foreground max-w-[200px]">
@@ -79,10 +81,11 @@ export function CartDrawer({ children }: CartDrawerProps) {
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    onClick={() => removeFromCart(item.id)}
+                                                    aria-label="Odebrat z košíku"
+                      onClick={() => removeFromCart(item.id)}
                                                     className="h-6 w-6 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0 -mt-1 -mr-1"
                                                 >
-                                                    <X className="h-4 w-4" />
+                                                    <X aria-hidden="true" className="h-4 w-4" />
                                                 </Button>
                                             </div>
 
@@ -93,19 +96,21 @@ export function CartDrawer({ children }: CartDrawerProps) {
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
-                                                        onClick={() => updateQuantity(item.id, Math.max(1, item.quantity - 1))}
+                                                        aria-label="Snížit množství"
+                      onClick={() => updateQuantity(item.id, Math.max(1, item.quantity - 1))}
                                                         className="h-full w-8 rounded-l-full hover:bg-secondary/50"
                                                     >
-                                                        <Minus className="h-3 w-3" />
+                                                        <Minus aria-hidden="true" className="h-3 w-3" />
                                                     </Button>
                                                     <span className="w-6 text-center text-sm font-medium">{item.quantity}</span>
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
-                                                        onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                                                        aria-label="Zvýšit množství"
+                      onClick={() => updateQuantity(item.id, item.quantity + 1)}
                                                         className="h-full w-8 rounded-r-full hover:bg-secondary/50"
                                                     >
-                                                        <Plus className="h-3 w-3" />
+                                                        <Plus aria-hidden="true" className="h-3 w-3" />
                                                     </Button>
                                                 </div>
                                             </div>
@@ -125,7 +130,7 @@ export function CartDrawer({ children }: CartDrawerProps) {
                     >
                         <div className="space-y-3 mb-6">
                             <div className="flex justify-between text-muted-foreground">
-                                <span>Subtotal</span>
+                                <span>Mezisoučet</span>
                                 <span>{getTotal()} Kč</span>
                             </div>
                             <div className="flex justify-between text-muted-foreground">
@@ -142,7 +147,7 @@ export function CartDrawer({ children }: CartDrawerProps) {
                         <SheetTrigger asChild>
                             <Button asChild className="w-full h-14 rounded-full text-lg shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all hover:-translate-y-1">
                                 <Link to="/checkout" className="flex items-center justify-center gap-2">
-                                    K pokladně <ArrowRight className="h-5 w-5" />
+                                    K pokladně <ArrowRight aria-hidden="true" className="h-5 w-5" />
                                 </Link>
                             </Button>
                         </SheetTrigger>

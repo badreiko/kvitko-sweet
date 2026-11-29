@@ -8,7 +8,7 @@ const BLOG_POSTS_COLLECTION = "blogPosts";
 // Интерфейс для поста блога (упрощенный для использования с тегами)
 interface BlogPost {
   id: string;
-  tagIds?: string[];
+  tags?: string[];
   [key: string]: any; // Для других свойств
 }
 
@@ -134,6 +134,14 @@ export const updateBlogTag = async (id: string, tag: Partial<Omit<BlogTag, "id" 
       }
     }
     
+    const previous = tag.name ? await getBlogTagById(id) : null;
+    if (previous && tag.name !== previous.name) {
+      const posts = await getDocs(query(collection(db, BLOG_POSTS_COLLECTION), where("tags", "array-contains", previous.name)));
+      for (const post of posts.docs) {
+        const names: string[] = post.data().tags ?? [];
+        await updateDoc(post.ref, { tags: [...new Set(names.map(name => name === previous.name ? tag.name! : name))] });
+      }
+    }
     const docRef = doc(db, BLOG_TAGS_COLLECTION, id);
     await updateDoc(docRef, {
       ...tag,
@@ -150,14 +158,13 @@ export const updateBlogTag = async (id: string, tag: Partial<Omit<BlogTag, "id" 
  */
 export const deleteBlogTag = async (id: string): Promise<void> => {
   try {
-    // Проверяем, используется ли тег в постах
-    // Эта проверка зависит от структуры данных постов
-    // Предполагаем, что у постов есть поле tagIds, которое содержит массив ID тегов
-    const postsQuery = query(collection(db, BLOG_POSTS_COLLECTION), where("tagIds", "array-contains", id));
+    const tag = await getBlogTagById(id);
+    if (!tag) return;
+    const postsQuery = query(collection(db, BLOG_POSTS_COLLECTION), where("tags", "array-contains", tag.name));
     const postsSnapshot = await getDocs(postsQuery);
     
     if (!postsSnapshot.empty) {
-      throw new Error("Cannot delete tag that is used in posts");
+      throw new Error("Nelze smazat štítek, který je použitý v článcích.");
     }
     
     await deleteDoc(doc(db, BLOG_TAGS_COLLECTION, id));
@@ -185,9 +192,9 @@ export const getTagsWithPostCount = async (): Promise<{ id: string; name: string
     // Считаем количество постов для каждого тега
     return tags.map(tag => {
       const postCount = posts.filter(post => {
-        // Предполагаем, что у постов есть поле tagIds, которое содержит массив ID тегов
-        const tagIds = post.tagIds || [];
-        return tagIds.includes(tag.id);
+        // Posts store tag names in the tags array.
+        const tagNames = post.tags || [];
+        return tagNames.includes(tag.name);
       }).length;
       
       return {

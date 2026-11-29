@@ -10,11 +10,14 @@ import { cs } from "date-fns/locale";
 import { BlogPost, getPostById, getRelatedPosts } from "@/firebase/services/blogService";
 import { motion, useScroll, useTransform, useSpring } from "framer-motion";
 import { useAuth } from "@/context/AuthContext";
+import { toast } from "sonner";
+import { hasPostLike } from "@/firebase/services/blogAnalyticsService";
 import { trackBlogView, toggleBlogLike, hasLikedBlog } from "@/utils/blogTracking";
 
 export default function BlogDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const isAdmin = user?.isAdmin === true;
   const [post, setPost] = useState<BlogPost | null>(null);
   const [loading, setLoading] = useState(true);
   const [relatedPosts, setRelatedPosts] = useState<BlogPost[]>([]);
@@ -46,51 +49,72 @@ export default function BlogDetail() {
   const textY = useTransform(heroProgress, [0, 1], ["0%", "150%"]);
 
   const formatDate = (date: Date | null) => {
-    if (!date) return "";
+    if (!date || !Number.isFinite(date.getTime())) return "";
     // Чешская локаль — иначе на публичной странице (сайт cs) даты выводятся по-русски.
     return format(date, "d. MMMM yyyy", { locale: cs });
   };
 
   useEffect(() => {
+    let cancelled = false;
     const loadPost = async () => {
-      if (!id) return;
       setLoading(true);
+      setPost(null);
+      setRelatedPosts([]);
       window.scrollTo(0, 0);
-
       try {
+        if (!id) return;
         const postData = await getPostById(id);
-        if (postData) {
-          setPost(postData);
-          setLiked(hasLikedBlog(id));
-
-          // Фиксируем просмотр (fire-and-forget, не блокирует UI).
-          void trackBlogView(id, user?.id);
-
-          if (postData.tags && postData.tags.length > 0) {
-            const mainTag = postData.tags[0];
-            try {
-              const relatedPostsData = await getRelatedPosts(id, mainTag, 3);
-              setRelatedPosts(relatedPostsData);
-            } catch (error) {
-              console.error("Error loading related posts:", error);
-            }
-          }
+        if (cancelled || !postData || (!postData.published && !isAdmin)) return;
+        setPost(postData);
+        if (postData.tags?.length) {
+          const related = await getRelatedPosts(id, postData.tags[0], 3);
+          if (!cancelled) setRelatedPosts(related);
         }
       } catch (error) {
+        if (!cancelled) setPost(null);
         console.error("Error loading blog post:", error);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
-    loadPost();
+    void loadPost();
+    return () => { cancelled = true; };
+  }, [id, isAdmin]);
+
+  useEffect(() => {
+    if (post?.published) void trackBlogView(post.id, user?.id);
+  }, [post?.id, post?.published, user?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLiked(Boolean(id && user && hasLikedBlog(id, user.id)));
+    if (id && user) {
+      void hasPostLike(id, user.id).then(value => {
+        if (!cancelled) setLiked(value);
+      }).catch(error => console.warn("Error loading like state:", error));
+    }
+    return () => { cancelled = true; };
   }, [id, user?.id]);
 
   const handleLike = async () => {
     if (!id || likeBusy) return;
+    if (!user) {
+      toast.info('Pro označení "To se mi líbí" se prosím přihlaste.');
+      return;
+    }
     setLikeBusy(true);
-    const nextLiked = await toggleBlogLike(id, user?.id);
-    setLiked(nextLiked);
-    setLikeBusy(false);
+    try {
+      const nextLiked = await toggleBlogLike(id, user.id);
+      setLiked(nextLiked);
+      setPost(current => current?.id === id ? {
+        ...current, likeCount: Math.max(0, (current.likeCount ?? 0) + (nextLiked ? 1 : -1))
+      } : current);
+    } catch (error) {
+      console.error("Error changing like:", error);
+      toast.error("Nepodařilo se uložit označení To se mi líbí. Zkuste to znovu.");
+    } finally {
+      setLikeBusy(false);
+    }
   };
 
   if (loading) {
@@ -106,7 +130,7 @@ export default function BlogDetail() {
     );
   }
 
-  if (!post) {
+  if (!post || (!post.published && !isAdmin)) {
     return (
       <Layout>
         <div className="min-h-screen flex flex-col items-center justify-center text-center px-4">
@@ -229,11 +253,11 @@ export default function BlogDetail() {
                 className={`rounded-full h-12 px-6 gap-2 transition-all ${liked ? "shadow-lg shadow-primary/30" : ""}`}
               >
                 <Heart className={`h-5 w-5 ${liked ? "fill-current" : ""}`} />
-                {liked ? "Líbí se mi" : "Dát like"}
+                {liked ? "Líbí se mi" : "To se mi líbí"}
               </Button>
               {typeof post.likeCount === "number" && post.likeCount > 0 && (
                 <span className="text-sm text-muted-foreground">
-                  {post.likeCount + (liked && !hasLikedBlog(post.id) ? 1 : 0)} lidí to má rádo
+                  {post.likeCount} lidí to má rádo
                 </span>
               )}
             </div>
@@ -241,7 +265,7 @@ export default function BlogDetail() {
             {/* Author Footer block */}
             <div className="mt-16 pt-8 border-t border-border flex items-center gap-6">
               <div className="w-16 h-16 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center text-xl font-bold font-serif shadow-inner shrink-0 object-cover overflow-hidden">
-                {post.author.charAt(0)}
+                {post.author?.charAt(0)}
               </div>
               <div>
                 <h4 className="font-bold text-lg">Napsal(a) {post.author}</h4>

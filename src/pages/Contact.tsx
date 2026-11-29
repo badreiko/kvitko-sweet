@@ -1,4 +1,6 @@
+import { getSafeMapEmbedUrl } from "@/lib/mapEmbed";
 import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   MapPin,
@@ -49,6 +51,7 @@ const faqItems = [
 
 export default function Contact() {
   const [settings, setSettings] = useState<SiteSettings>(defaultSettings);
+  const safeMapEmbedUrl = getSafeMapEmbedUrl(settings.mapEmbedUrl);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -57,6 +60,7 @@ export default function Contact() {
     message: ""
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [companyFax, setCompanyFax] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
@@ -77,14 +81,34 @@ export default function Contact() {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      const res = await fetch("/.netlify/functions/contact-form", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...formData,
+          subject: subjects.find(subject => subject.value === formData.subject)?.label || "Obecný dotaz",
+          company_fax: companyFax,
+        }),
+      });
+      const data: { error?: string } = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(typeof data?.error === "string" ? data.error : "Něco se pokazilo. Zkuste to prosím znovu.");
+        return;
+      }
       setIsSubmitted(true);
       setFormData({ name: "", email: "", phone: "", subject: "general", message: "" });
-    }, 1500);
+      setCompanyFax("");
+    } catch (error) {
+      console.error("Contact form submission failed:", error);
+      toast.error("Něco se pokazilo. Zkuste to prosím znovu.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -172,6 +196,7 @@ export default function Contact() {
                           <Input
                             id="name"
                             name="name"
+                            maxLength={100}
                             value={formData.name}
                             onChange={handleChange}
                             placeholder="Jan Novák"
@@ -184,6 +209,7 @@ export default function Contact() {
                           <Input
                             id="email"
                             name="email"
+                            maxLength={254}
                             type="email"
                             value={formData.email}
                             onChange={handleChange}
@@ -200,6 +226,7 @@ export default function Contact() {
                         <Input
                           id="phone"
                           name="phone"
+                          maxLength={30}
                           type="tel"
                           value={formData.phone}
                           onChange={handleChange}
@@ -243,6 +270,7 @@ export default function Contact() {
                         <Textarea
                           id="message"
                           name="message"
+                          maxLength={5000}
                           rows={5}
                           value={formData.message}
                           onChange={handleChange}
@@ -252,6 +280,9 @@ export default function Contact() {
                         />
                       </div>
 
+                      <div aria-hidden="true" className="absolute left-[-9999px] h-0 w-0 overflow-hidden opacity-0">
+                        <input name="company_fax" value={companyFax} onChange={(e) => setCompanyFax(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" />
+                      </div>
                       <Button
                         type="submit"
                         disabled={isSubmitting}
@@ -302,7 +333,6 @@ export default function Contact() {
                   <div>
                     <p className="font-semibold mb-1">Adresa</p>
                     <p className="text-muted-foreground text-sm leading-relaxed">{settings.address}</p>
-                    <p className="text-muted-foreground text-sm">110 00 Praha 1</p>
                   </div>
                 </div>
                 {/* Phone */}
@@ -358,7 +388,7 @@ export default function Contact() {
           </div>
 
           {/* Map – full width, centered below both cards */}
-          {settings.mapEmbedUrl && (
+          {safeMapEmbedUrl && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -369,7 +399,8 @@ export default function Contact() {
               </h2>
               <div className="rounded-3xl overflow-hidden border border-border/50 shadow-[0_8px_30px_rgb(0,0,0,0.06)] w-full h-[420px]">
                 <iframe
-                  src={settings.mapEmbedUrl}
+                  src={safeMapEmbedUrl}
+                  sandbox="allow-scripts allow-same-origin allow-popups"
                   width="100%"
                   height="100%"
                   style={{ border: 0 }}

@@ -10,6 +10,7 @@ export interface CatalogProduct {
   name: string;
   description?: string;
   price: number;
+  discountPrice?: number;
   category: string;
   featured?: boolean;
   occasions?: string[];
@@ -50,27 +51,54 @@ export interface CatalogFilters {
   priceMax: number | null;
 }
 
+export function effectivePrice(product: Pick<CatalogProduct, 'price'>): number {
+  return product.price;
+}
+
+export function originalPrice(product: Pick<CatalogProduct, 'price' | 'discountPrice'>): number | null {
+  const original = product.discountPrice;
+  return original !== undefined && Number.isFinite(original) && original > effectivePrice(product) ? original : null;
+}
+
+/** До загрузки товаров ceiling = null: сохраняем диапазон из общей ссылки. */
+export function normalizePriceRange(
+  range: Pick<CatalogFilters, 'priceMin' | 'priceMax'>,
+  ceiling: number | null,
+): Pick<CatalogFilters, 'priceMin' | 'priceMax'> {
+  const clamp = (value: number | null) => value === null || !Number.isFinite(value)
+    ? null
+    : Math.min(Math.max(0, value), ceiling === null ? Infinity : Math.max(0, ceiling));
+  let priceMin = clamp(range.priceMin);
+  let priceMax = clamp(range.priceMax);
+  if (priceMin !== null && priceMax !== null && priceMin > priceMax) {
+    [priceMin, priceMax] = [priceMax, priceMin];
+  }
+  return { priceMin, priceMax };
+}
+
 export function readFilters(categorySlug: string | undefined, params: URLSearchParams): CatalogFilters {
   const sortParam = params.get('razeni') ?? params.get('sort') ?? 'featured';
   const sort = CATALOG_SORTS.some(item => item.value === sortParam) ? (sortParam as CatalogSort) : 'featured';
-  const [rawMin, rawMax] = (params.get('cena') ?? '').split('-');
+  const range = /^(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?$/.exec(params.get('cena') ?? '');
+  const [, rawMin, rawMax] = range ?? [];
   const toPrice = (value: string | undefined) => {
     const number = Number(value);
     return value !== undefined && value !== '' && Number.isFinite(number) && number >= 0 ? number : null;
   };
+  const validRange = range !== null && [rawMin, rawMax].every(value => value === undefined || Number.isFinite(Number(value)));
   return {
     category: (categorySlug ?? params.get('category') ?? '').trim(),
     occasion: (params.get('prilezitost') ?? params.get('occasion') ?? '').trim().toLowerCase(),
     query: (params.get('q') ?? '').trim(),
     sort,
-    priceMin: toPrice(rawMin),
-    priceMax: toPrice(rawMax),
+    ...normalizePriceRange({ priceMin: validRange ? toPrice(rawMin) : null, priceMax: validRange ? toPrice(rawMax) : null }, null),
   };
 }
 
-/** Параметры адреса без категории (она в пути /catalog/:slug). */
-export function filtersToParams(filters: Omit<CatalogFilters, 'category'>): URLSearchParams {
+/** Категорию передаём отдельно, только если она хранится в query, а не в пути. */
+export function filtersToParams(filters: Omit<CatalogFilters, 'category'>, options: { category?: string } = {}): URLSearchParams {
   const params = new URLSearchParams();
+  if (options.category !== undefined) params.set('category', options.category);
   if (filters.occasion) params.set('prilezitost', filters.occasion);
   if (filters.priceMin !== null || filters.priceMax !== null) {
     params.set('cena', `${filters.priceMin ?? ''}-${filters.priceMax ?? ''}`);
@@ -82,7 +110,7 @@ export function filtersToParams(filters: Omit<CatalogFilters, 'category'>): URLS
 
 /** Верхняя граница слайдера цены: самая дорогая позиция, округлённая вверх до сотни. */
 export function priceCeiling(products: Pick<CatalogProduct, 'price'>[]): number {
-  const max = products.reduce((top, product) => Math.max(top, product.price || 0), 0);
+  const max = products.reduce((top, product) => Math.max(top, effectivePrice(product) || 0), 0);
   return Math.max(100, Math.ceil(max / 100) * 100);
 }
 
@@ -112,8 +140,9 @@ export function matchesFilters(product: CatalogProduct, filters: CatalogFilters,
   if (filters.occasion && !ignore.includes('occasion')) {
     if (!product.occasions?.includes(filters.occasion)) return false;
   }
-  if (filters.priceMin !== null && product.price < filters.priceMin) return false;
-  if (filters.priceMax !== null && product.price > filters.priceMax) return false;
+  const price = effectivePrice(product);
+  if (filters.priceMin !== null && price < filters.priceMin) return false;
+  if (filters.priceMax !== null && price > filters.priceMax) return false;
   if (filters.query) {
     // Без учёта регистра и диакритики: «ruze» находит «Růže».
     const haystack = normalize(`${product.name} ${product.description ?? ''}`);
@@ -124,8 +153,8 @@ export function matchesFilters(product: CatalogProduct, filters: CatalogFilters,
 
 export function sortProducts<T extends CatalogProduct>(products: T[], sort: CatalogSort): T[] {
   const sorted = [...products];
-  if (sort === 'price-asc') return sorted.sort((a, b) => a.price - b.price);
-  if (sort === 'price-desc') return sorted.sort((a, b) => b.price - a.price);
+  if (sort === 'price-asc') return sorted.sort((a, b) => effectivePrice(a) - effectivePrice(b));
+  if (sort === 'price-desc') return sorted.sort((a, b) => effectivePrice(b) - effectivePrice(a));
   if (sort === 'name') return sorted.sort((a, b) => a.name.localeCompare(b.name, 'cs'));
   return sorted.sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
 }

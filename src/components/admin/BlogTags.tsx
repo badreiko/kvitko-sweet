@@ -23,7 +23,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { getAllBlogTags } from "@/firebase/services/blogService";
+import { getTagsWithPostCount, addBlogTag, updateBlogTag, deleteBlogTag } from "@/firebase/services/blogTagService";
 
 // Интерфейс для тега
 interface BlogTag {
@@ -50,21 +50,10 @@ const BlogTags: FC = () => {
     const fetchTags = async () => {
       try {
         setLoading(true);
-        const tagsData = await getAllBlogTags();
-
-        // Преобразуем массив строк в массив объектов BlogTag
-        // В реальном приложении здесь будет запрос к API для получения полной информации о тегах
-        const formattedTags: BlogTag[] = tagsData.map((tag, index) => ({
-          id: `tag-${index}`,
-          name: tag,
-          slug: tag.toLowerCase().replace(/\s+/g, '-'),
-          postCount: Math.floor(Math.random() * 10) // Имитация количества постов
-        }));
-
-        setTags(formattedTags);
+        setTags(await getTagsWithPostCount());
       } catch (error) {
         console.error("Error fetching blog tags:", error);
-        toast.error("Ошибка при загрузке тегов блога");
+        toast.error("Nepodařilo se načíst štítky blogu");
       } finally {
         setLoading(false);
       }
@@ -90,7 +79,7 @@ const BlogTags: FC = () => {
 
   // Генерация slug из названия
   const generateSlug = (name: string) => {
-    return name.toLowerCase()
+    return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
       .replace(/[^\w\s-]/g, '') // Удаляем специальные символы
       .replace(/\s+/g, '-') // Заменяем пробелы на дефисы
       .replace(/-+/g, '-'); // Удаляем повторяющиеся дефисы
@@ -107,26 +96,21 @@ const BlogTags: FC = () => {
   };
 
   // Добавление нового тега
-  const handleAddTag = () => {
-    if (!newTag.name) {
-      toast.error("Введите название тега");
-      return;
-    }
-
-    const newTagItem: BlogTag = {
-      id: `tag-${Date.now()}`,
-      name: newTag.name,
-      slug: newTag.slug || generateSlug(newTag.name),
-      postCount: 0
-    };
-
-    setTags([...tags, newTagItem]);
-    setNewTag({
-      name: "",
-      slug: ""
-    });
-    setIsAddDialogOpen(false);
-    toast.success("Тег успешно добавлен");
+  const [saving, setSaving] = useState(false);
+  const handleAddTag = async () => {
+    if (saving) return;
+    if (!newTag.name?.trim()) { toast.error("Zadejte název štítku"); return; }
+    setSaving(true);
+    try {
+      await addBlogTag({ name: newTag.name.trim(), slug: newTag.slug || generateSlug(newTag.name) });
+      setTags(await getTagsWithPostCount());
+      setNewTag({ name: "", slug: "" });
+      setIsAddDialogOpen(false);
+      toast.success("Štítek byl přidán");
+    } catch (error) {
+      console.error("Error adding tag:", error);
+      toast.error("Nepodařilo se přidat štítek. Zkontrolujte, zda už neexistuje.");
+    } finally { setSaving(false); }
   };
 
   // Редактирование тега
@@ -137,44 +121,45 @@ const BlogTags: FC = () => {
   };
 
   // Сохранение изменений тега
-  const handleSaveTag = () => {
-    if (!currentTag || !newTag.name) {
-      toast.error("Введите название тега");
-      return;
-    }
-
-    setTags(tags.map(tag =>
-      tag.id === currentTag.id
-        ? {
-          ...tag,
-          name: newTag.name!,
-          slug: newTag.slug || generateSlug(newTag.name!)
-        }
-        : tag
-    ));
-    setIsEditDialogOpen(false);
-    toast.success("Тег успешно обновлен");
+  const handleSaveTag = async () => {
+    if (saving || !currentTag) return;
+    if (!newTag.name?.trim()) { toast.error("Zadejte název štítku"); return; }
+    setSaving(true);
+    try {
+      await updateBlogTag(currentTag.id, { name: newTag.name.trim(), slug: newTag.slug || generateSlug(newTag.name) });
+      setTags(await getTagsWithPostCount());
+      setIsEditDialogOpen(false);
+      toast.success("Štítek byl aktualizován");
+    } catch (error) {
+      console.error("Error updating tag:", error);
+      toast.error("Nepodařilo se uložit štítek");
+    } finally { setSaving(false); }
   };
 
-  // Удаление тега
-  const handleDeleteTag = (id: string) => {
-    if (confirm("Вы уверены, что хотите удалить этот тег?")) {
-      setTags(tags.filter(tag => tag.id !== id));
-      toast.success("Тег успешно удален");
-    }
+  const handleDeleteTag = async (id: string) => {
+    if (saving || !confirm("Opravdu chcete smazat tento štítek?")) return;
+    setSaving(true);
+    try {
+      await deleteBlogTag(id);
+      setTags(await getTagsWithPostCount());
+      toast.success("Štítek byl smazán");
+    } catch (error) {
+      console.error("Error deleting tag:", error);
+      toast.error("Štítek se nepodařilo smazat. Může být použitý v článcích.");
+    } finally { setSaving(false); }
   };
 
   return (
     <AdminLayout>
       <Card className="w-full">
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Управление тегами блога</CardTitle>
+          <CardTitle>Správa štítků blogu</CardTitle>
           <div className="flex items-center space-x-2">
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 type="search"
-                placeholder="Поиск тегов..."
+                placeholder="Hledat štítky…"
                 className="w-[200px] pl-8 md:w-[300px]"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -184,20 +169,20 @@ const BlogTags: FC = () => {
               <DialogTrigger asChild>
                 <Button size="sm">
                   <Plus className="mr-2 h-4 w-4" />
-                  Добавить тег
+                  Přidat štítek
                 </Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Добавить новый тег</DialogTitle>
+                  <DialogTitle>Přidat nový štítek</DialogTitle>
                   <DialogDescription>
-                    Создайте новый тег для категоризации постов блога.
+                    Vytvořte nový štítek pro třídění článků blogu.
                   </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
                   <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="name" className="text-right">
-                      Название*
+                      Název*
                     </Label>
                     <Input
                       id="name"
@@ -218,13 +203,13 @@ const BlogTags: FC = () => {
                       value={newTag.slug}
                       onChange={handleInputChange}
                       className="col-span-3"
-                      placeholder="Автоматически генерируется из названия"
+                      placeholder="Vytvoří se automaticky z názvu"
                     />
                   </div>
                 </div>
                 <DialogFooter>
-                  <Button type="submit" onClick={handleAddTag}>
-                    Добавить
+                  <Button type="submit" disabled={saving} onClick={handleAddTag}>
+                    Přidat
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -235,23 +220,23 @@ const BlogTags: FC = () => {
           {loading ? (
             <div className="flex justify-center items-center h-64">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              <span className="ml-2">Загрузка тегов...</span>
+              <span className="ml-2">Načítání štítků…</span>
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Название</TableHead>
+                  <TableHead>Název</TableHead>
                   <TableHead>Slug</TableHead>
-                  <TableHead>Количество постов</TableHead>
-                  <TableHead className="text-right">Действия</TableHead>
+                  <TableHead>Počet článků</TableHead>
+                  <TableHead className="text-right">Akce</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredTags.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={4} className="text-center py-8">
-                      {searchTerm ? "Теги не найдены" : "Нет доступных тегов"}
+                      {searchTerm ? "Štítky nenalezeny" : "Žádné štítky"}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -274,20 +259,20 @@ const BlogTags: FC = () => {
                               onClick={() => handleEditTag(tag)}
                             >
                               <Edit className="h-4 w-4" />
-                              <span className="sr-only">Редактировать</span>
+                              <span className="sr-only">Upravit</span>
                             </Button>
                           </DialogTrigger>
                           <DialogContent>
                             <DialogHeader>
-                              <DialogTitle>Редактировать тег</DialogTitle>
+                              <DialogTitle>Upravit štítek</DialogTitle>
                               <DialogDescription>
-                                Измените информацию о теге.
+                                Upravte údaje štítku.
                               </DialogDescription>
                             </DialogHeader>
                             <div className="grid gap-4 py-4">
                               <div className="grid grid-cols-4 items-center gap-4">
                                 <Label htmlFor="edit-name" className="text-right">
-                                  Название*
+                                  Název*
                                 </Label>
                                 <Input
                                   id="edit-name"
@@ -308,13 +293,13 @@ const BlogTags: FC = () => {
                                   value={newTag.slug}
                                   onChange={handleInputChange}
                                   className="col-span-3"
-                                  placeholder="Автоматически генерируется из названия"
+                                  placeholder="Vytvoří se automaticky z názvu"
                                 />
                               </div>
                             </div>
                             <DialogFooter>
-                              <Button type="submit" onClick={handleSaveTag}>
-                                Сохранить
+                              <Button type="submit" disabled={saving} onClick={handleSaveTag}>
+                                Uložit
                               </Button>
                             </DialogFooter>
                           </DialogContent>
@@ -325,7 +310,7 @@ const BlogTags: FC = () => {
                           onClick={() => handleDeleteTag(tag.id)}
                         >
                           <Trash2 className="h-4 w-4 text-destructive" />
-                          <span className="sr-only">Удалить</span>
+                          <span className="sr-only">Smazat</span>
                         </Button>
                       </TableCell>
                     </TableRow>

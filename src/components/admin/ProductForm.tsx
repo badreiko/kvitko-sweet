@@ -1,3 +1,4 @@
+import { deleteField } from 'firebase/firestore';
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { ArrowLeft, Upload, X, AlertCircle } from "lucide-react";
@@ -23,7 +24,7 @@ import {
 } from "@/components/ui/card";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { toast } from "sonner";
-import { readImageDimensions } from "@/utils/imageCompression";
+import { readImageDimensions, validateImageFile } from "@/utils/imageCompression";
 import { checkAspect } from "@/utils/aspectRatio";
 import { ImageUploadHint } from "@/components/admin/ImageUploadHint";
 import { FocalPointPicker, FocalPoint } from "@/components/admin/FocalPointPicker";
@@ -180,6 +181,12 @@ export default function ProductForm() {
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        toast.error(validationError);
+        e.target.value = '';
+        return;
+      }
       setImageFile(file);
 
       // Создаем предпросмотр
@@ -282,15 +289,21 @@ export default function ProductForm() {
         ...productData,
         featured: productData.featured || false,
         tags: tags,
-        imageFocalPoint: focalPoint,
+        ...(focalPoint ? { imageFocalPoint: focalPoint } : {}),
       };
 
       if (isEditing && id) {
         const depthEffect = await saveDepthLayers(id);
-        await updateProduct(id, { ...dataToSave, depthEffect }, imageFile || undefined);
+        await updateProduct(id, {
+          ...dataToSave,
+          discountPrice: productData.discountPrice ?? deleteField(),
+          stockQuantity: productData.stockQuantity ?? deleteField(),
+          imageFocalPoint: focalPoint ?? deleteField(),
+          ...(depthEffect ? { depthEffect } : {}),
+        }, imageFile || undefined);
         toast.success("Produkt byl úspěšně aktualizován");
       } else {
-        const newId = await addProduct(dataToSave as Omit<Product, 'id'>, imageFile || undefined);
+        const newId = await addProduct(Object.fromEntries(Object.entries(dataToSave).filter(([, value]) => value !== undefined)) as Omit<Product, 'id'>, imageFile || undefined);
         // Слои кладутся по id товара, поэтому загружаются после создания.
         const depthEffect = await saveDepthLayers(newId);
         if (depthEffect) await updateProduct(newId, { depthEffect });
@@ -431,6 +444,7 @@ export default function ProductForm() {
                             variant="ghost"
                             size="icon"
                             className="h-4 w-4 p-0 hover:bg-transparent"
+                            type="button"
                             onClick={() => handleRemoveTag(tag)}
                           >
                             <X className="h-3 w-3" />

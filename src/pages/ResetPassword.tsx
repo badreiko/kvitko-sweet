@@ -22,14 +22,18 @@ export default function ResetPassword() {
     try {
       await sendPasswordResetEmail(auth, email);
       setSent(true);
-      toast.success("Odkaz pro obnovení hesla byl odeslán na váš e-mail");
-    } catch (error: any) {
+      toast.success("Pokud účet s tímto e-mailem existuje, poslali jsme odkaz pro obnovení hesla.");
+    } catch (error: unknown) {
+      const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+      if (code === "auth/user-not-found") {
+        setSent(true);
+        toast.success("Pokud účet s tímto e-mailem existuje, poslali jsme odkaz pro obnovení hesla.");
+        return;
+      }
       let errorMessage = "Nepodařilo se odeslat e-mail pro obnovení hesla";
-      if (error.code === "auth/invalid-email") {
+      if (code === "auth/invalid-email") {
         errorMessage = "Neplatný formát e-mailu";
-      } else if (error.code === "auth/user-not-found") {
-        errorMessage = "Uživatel s tímto e-mailem nebyl nalezen";
-      } else if (error.code === "auth/too-many-requests") {
+      } else if (code === "auth/too-many-requests") {
         errorMessage = "Příliš mnoho pokusů. Zkuste to prosím později";
       }
       toast.error(errorMessage);

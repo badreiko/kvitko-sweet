@@ -234,17 +234,17 @@
      так, чтобы высота не превышала 420 / 480 / min(580px, 68vh). */
   .hero-art--sized .hero-art__frame { height: 250px; }
   .hero-art--ratio {
-    width: min(100%, calc(420px * var(--theme-ratio)));
+    width: min(100%, calc(420px * var(--hero-ratio)));
     margin-inline: auto;
   }
-  .hero-art.hero-art--ratio .hero-art__frame { height: auto; aspect-ratio: var(--theme-ratio); }
+  .hero-art.hero-art--ratio .hero-art__frame { height: auto; aspect-ratio: var(--hero-ratio); }
   @media (min-width: 640px) {
     .hero-art--sized .hero-art__frame { height: 360px; }
-    .hero-art--ratio { width: min(100%, calc(480px * var(--theme-ratio))); }
+    .hero-art--ratio { width: min(100%, calc(480px * var(--hero-ratio))); }
   }
   @media (min-width: 1024px) {
     .hero-art--sized .hero-art__frame { height: min(560px, 60vh); }
-    .hero-art--ratio { width: min(100%, calc(min(580px, 68vh) * var(--theme-ratio))); }
+    .hero-art--ratio { width: min(100%, calc(min(580px, 68vh) * var(--hero-ratio))); }
   }
 
   .hero-art__glow {
@@ -342,7 +342,7 @@
     -webkit-user-select: none;
     user-select: none;
   }
-  .hero-scene img.is-moving { will-change: transform; }
+  .hero-scene.is-animating img.is-moving { will-change: transform; }
   .hero-scene-frame {
     position: relative;
     width: 100%;
@@ -467,9 +467,12 @@
   }
 
   to {
-    transform: translateX(calc(-100% - 1.5rem));
-    /* Учитываем gap-6 (1.5rem) */
+    transform: translateX(-100%);
   }
+}
+
+.marquee-pause-on-hover:hover > .marquee-track {
+  animation-play-state: paused;
 }
 
 .animate-marquee {

@@ -1,0 +1,16 @@
+{
+  "firestore": {
+    "rules": "app/repo/apps/firestore/firestore.rules",
+    "indexes": "app/repo/apps/firestore/firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "app/repo/apps/storage/storage.rules"
+  },
+  "emulators": {
+    "firestore": { "port": 8080 },
+    "storage": { "port": 9199 },
+    "auth": { "port": 9099 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}

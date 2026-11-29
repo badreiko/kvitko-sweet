@@ -39,4 +39,6 @@
 # Настройки функций Netlify
 [functions]
   directory = "netlify/functions"
+  # firebase-admin (create-order) не бандлим — подключается из node_modules как есть.
+  external_node_modules = ["firebase-admin"]
 

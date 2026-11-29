@@ -4,6 +4,7 @@ import {
   collection,
   query,
   orderBy,
+  where,
   limit as firestoreLimit,
   onSnapshot,
   getDocs,
@@ -26,6 +27,7 @@ export const useBlogPosts = (options: UseBlogPostsOptions = {}) => {
 
   const setupQuery = useCallback(() => {
     const constraints = [];
+    if (publishedOnly) constraints.push(where('published', '==', true));
 
     // Используем только createdAt для сортировки, так как это поле всегда существует
     constraints.push(orderBy('createdAt', 'desc'));
@@ -35,7 +37,7 @@ export const useBlogPosts = (options: UseBlogPostsOptions = {}) => {
     }
 
     return query(collection(db, 'blogPosts'), ...constraints);
-  }, [limit]);
+  }, [limit, publishedOnly]);
 
   const fetchPosts = useCallback(async () => {
     try {
@@ -52,13 +54,11 @@ export const useBlogPosts = (options: UseBlogPostsOptions = {}) => {
           createdAt: data.createdAt?.toDate() || null,
         } as BlogPost;
       });
-
-      const filteredPosts = publishedOnly ? postsData.filter(post => post.published === true) : postsData;
-      setPosts(filteredPosts);
+      setPosts(postsData);
       setError(null);
     } catch (err) {
       console.error('Error fetching blog posts:', err);
-      setError('Ошибка загрузки постов');
+      setError('Nepodařilo se načíst články');
     } finally {
       setLoading(false);
     }
@@ -88,10 +88,7 @@ export const useBlogPosts = (options: UseBlogPostsOptions = {}) => {
                 createdAt: data.createdAt?.toDate() || null,
               } as BlogPost;
             });
-
-            const filteredPosts = publishedOnly ? postsData.filter(post => post.published === true) : postsData;
-
-            setPosts(filteredPosts);
+            setPosts(postsData);
             setLoading(false);
             setError(null);
           },

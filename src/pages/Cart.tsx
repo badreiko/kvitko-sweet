@@ -13,7 +13,7 @@ export default function Cart() {
     return (
       <Layout>
         <div className="container-custom py-16 text-center">
-          <ShoppingBag className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
+          <ShoppingBag aria-hidden="true" className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-4">Váš košík je prázdný</h1>
           <p className="text-muted-foreground max-w-md mx-auto mb-8">
             Vypadá to, že jste si zatím nic nevybrali. Prozkoumejte náš katalog a objevte krásné květiny.
@@ -37,7 +37,7 @@ export default function Cart() {
           <div className="lg:col-span-2">
             <div className="space-y-6">
               {cart.map((item) => (
-                <div key={item.id} className="flex items-center gap-4 border-b border-border pb-6">
+                <div key={item.id} className="flex flex-wrap items-center gap-4 border-b border-border pb-6">
                   <div className="w-20 h-20 shrink-0 rounded-md overflow-hidden">
                     <img
                       src={item.imageUrl}
@@ -46,8 +46,8 @@ export default function Cart() {
                     />
                   </div>
 
-                  <div className="flex-1">
-                    <h3 className="font-semibold">{item.name}</h3>
+                  <div className="flex-1 min-w-0 basis-[calc(100%-6rem)] sm:basis-0">
+                    <h3 className="font-semibold break-words">{item.name}</h3>
                     <p className="text-muted-foreground">{item.price} Kč</p>
                   </div>
 
@@ -55,6 +55,7 @@ export default function Cart() {
                     <Button
                       variant="outline"
                       size="icon"
+                      aria-label="Snížit množství"
                       onClick={() => updateQuantity(item.id, item.quantity - 1)}
                     >
                       -
@@ -63,6 +64,7 @@ export default function Cart() {
                     <Button
                       variant="outline"
                       size="icon"
+                      aria-label="Zvýšit množství"
                       onClick={() => updateQuantity(item.id, item.quantity + 1)}
                     >
                       +
@@ -76,16 +78,16 @@ export default function Cart() {
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label="Odebrat z košíku"
                     onClick={() => removeFromCart(item.id)}
-                    aria-label="Odstranit položku"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 aria-hidden="true" className="h-4 w-4" />
                   </Button>
                 </div>
               ))}
             </div>
 
-            <div className="flex justify-between mt-6">
+            <div className="flex flex-col sm:flex-row gap-3 justify-between mt-6">
               <Button variant="outline" onClick={clearCart}>
                 Vyprázdnit košík
               </Button>
@@ -104,7 +106,7 @@ export default function Cart() {
 
               <div className="space-y-3">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Subtotal:</span>
+                  <span className="text-muted-foreground">Mezisoučet:</span>
                   <span>{getTotal()} Kč</span>
                 </div>
                 <div className="flex justify-between">
@@ -123,7 +125,7 @@ export default function Cart() {
               <Button className="w-full mt-6" asChild>
                 <Link to="/checkout">
                   Pokračovat k pokladně
-                  <ArrowRight className="ml-2 h-4 w-4" />
+                  <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
             </div>

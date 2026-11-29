@@ -108,20 +108,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateProfile = async (userData: Partial<User>, currentPassword?: string) => {
     if (!user) throw new Error('User not authenticated');
 
-    setLoading(true);
     try {
       await updateUserProfile(user.id, userData, currentPassword);
 
       // Обновляем локальное состояние пользователя
       setUser(prevUser => {
         if (!prevUser) return null;
-        return { ...prevUser, ...userData };
+        if (prevUser.id !== user.id) return prevUser;
+        return {
+          ...prevUser,
+          displayName: userData.displayName ?? prevUser.displayName,
+          photoURL: userData.photoURL ?? prevUser.photoURL,
+          phoneNumber: userData.phoneNumber ?? prevUser.phoneNumber,
+          address: userData.address ?? prevUser.address,
+          email: userData.email || prevUser.email,
+        };
       });
     } catch (error) {
       console.error('Update profile error:', error);
       throw error;
-    } finally {
-      setLoading(false);
     }
   };
 

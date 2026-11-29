@@ -391,7 +391,7 @@ export default function Delivery() {
                           </div>
                           <h3 className="font-serif font-bold text-xl">{payment.name}</h3>
                         </div>
-                        <p className="text-muted-foreground leading-relaxed sm:ml-19">{payment.description}</p>
+                        <p className="text-muted-foreground leading-relaxed sm:ml-[4.75rem]">{payment.description}</p>
                       </motion.div>
                     );
                   })}

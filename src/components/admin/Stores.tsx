@@ -92,7 +92,7 @@ export default function Stores() {
         return null;
     };
 
-    const hasErrors = requiredFields.some(field => getFieldError(field) !== null);
+    const hasErrors = requiredFields.some(field => getFieldError(field) !== null) || getFieldError('email') !== null;
 
     // Load stores
     useEffect(() => {
@@ -188,24 +188,23 @@ export default function Stores() {
 
         setIsSaving(true);
         try {
-            const storeData = {
+            const base = {
                 name: formData.name,
                 address: formData.address,
                 city: formData.city,
                 postalCode: formData.postalCode,
                 phone: formData.phone,
-                email: formData.email || undefined,
-                description: formData.description || undefined,
                 isActive: formData.isActive,
                 order: formData.order,
                 openingHours: formData.openingHours,
             };
 
             if (isEditing && currentStore?.id) {
-                await updateStore(currentStore.id, storeData);
+                // Пустые поля при обновлении нужно передать для удаления.
+                await updateStore(currentStore.id, { ...base, email: formData.email, description: formData.description });
                 toast.success("Магазин успешно обновлен");
             } else {
-                await addStore(storeData);
+                await addStore({ ...base, email: formData.email || undefined, description: formData.description || undefined });
                 toast.success("Магазин успешно добавлен");
             }
 

@@ -1,5 +1,6 @@
 // src/firebase/services/productService.ts
 import {
+  FieldValue,
   collection,
   doc,
   getDocs,
@@ -15,8 +16,9 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../config';
-import { compressProductImage, compressProductLayer, formatFileSize, ImageOrientation } from '@/utils/imageCompression';
+import { compressProductImage, compressProductLayer, formatFileSize, ImageOrientation, validateImageFile } from '@/utils/imageCompression';
 import { slugify } from '@/utils/slugify';
+import { generateUniqueSlug } from '@/lib/uniqueSlug';
 
 /**
  * Эффект объёма для карточки товара: фон и вырезанный товар отдельными слоями.
@@ -38,6 +40,8 @@ export interface ProductDepthEffect {
 }
 
 // Определение интерфейса Product
+export type ProductUpdate = { [K in keyof Product]?: Product[K] | FieldValue };
+
 export interface Product {
   id: string;
   name: string;
@@ -73,6 +77,16 @@ export interface Product {
 // Константы для коллекций
 const PRODUCTS_COLLECTION = 'products';
 const CATEGORIES_COLLECTION = 'categories';
+
+export const ensureUniqueProductSlug = async (base: string, excludeId?: string): Promise<string> =>
+  generateUniqueSlug(base, async candidate => {
+    const snapshot = await getDocs(query(
+      collection(db, PRODUCTS_COLLECTION),
+      where('slug', '==', candidate),
+      limit(2)
+    ));
+    return snapshot.docs.some(product => product.id !== excludeId);
+  });
 
 // Получение всех продуктов
 export const getAllProducts = async (): Promise<Product[]> => {
@@ -149,14 +163,7 @@ export const getFilteredProducts = async (
       constraints.push(where('category', '==', categoryId));
     }
 
-    if (minPrice !== undefined) {
-      constraints.push(where('price', '>=', minPrice));
-    }
-
-    if (maxPrice !== undefined) {
-      constraints.push(where('price', '<=', maxPrice));
-    }
-
+    // Filter prices locally to preserve the requested order without inequality indexes.
     if (featured !== undefined) {
       constraints.push(where('featured', '==', featured));
     }
@@ -188,10 +195,13 @@ export const getFilteredProducts = async (
     const q = query(collection(db, PRODUCTS_COLLECTION), ...constraints);
     const querySnapshot = await getDocs(q);
 
-    return querySnapshot.docs.map(doc => ({
+    return (querySnapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data()
-    })) as Product[];
+    })) as Product[]).filter(product =>
+      (minPrice === undefined || product.price >= minPrice) &&
+      (maxPrice === undefined || product.price <= maxPrice)
+    );
   } catch (error) {
     console.error('Error getting filtered products: ', error);
     throw error;
@@ -230,8 +240,12 @@ export const addProduct = async (
   onProgress?: (progress: number) => void
 ): Promise<string> => {
   try {
+    if (imageFile) {
+      const error = validateImageFile(imageFile);
+      if (error) throw new Error(error);
+    }
     // Генерируем slug
-    const slug = slugify(product.name);
+    const slug = await ensureUniqueProductSlug(slugify(product.name));
 
     // Создаем продукт без изображения
     const docRef = await addDoc(collection(db, PRODUCTS_COLLECTION), {
@@ -273,30 +287,26 @@ export const addProduct = async (
 // Обновление продукта (для админа)
 export const updateProduct = async (
   productId: string,
-  productData: Partial<Product>,
+  productData: ProductUpdate,
   imageFile?: File,
   onProgress?: (progress: number) => void
 ): Promise<void> => {
   try {
+    const previous = imageFile ? await getProductById(productId) : null;
+    let uploadedUrl: string | undefined;
+
     const productRef = doc(db, PRODUCTS_COLLECTION, productId);
 
-    // Если изменилось имя, обновляем slug
-    if (productData.name) {
-      productData.slug = slugify(productData.name);
+    productData = { ...productData };
+    if (typeof productData.slug === 'string') {
+      productData.slug = await ensureUniqueProductSlug(slugify(productData.slug), productId);
+    } else {
+      delete productData.slug;
     }
 
     // Если есть новый файл изображения, сжимаем и загружаем его
     if (imageFile) {
       console.log(`[ProductService] Сжатие нового изображения: ${formatFileSize(imageFile.size)}`);
-
-      // Удаляем старое изображение, если оно существует
-      try {
-        const oldImageRef = ref(storage, `products/${productId}.webp`);
-        await deleteObject(oldImageRef);
-      } catch {
-        // Игнорируем ошибку, если старого изображения нет
-        console.log('[ProductService] Нет старого изображения для удаления');
-      }
 
       // Сжимаем изображение
       const compressedResult = await compressProductImage(imageFile, onProgress);
@@ -309,6 +319,7 @@ export const updateProduct = async (
       const imageUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
 
       // Добавляем URL изображения и метаданные ориентации в обновляемые данные
+      uploadedUrl = imageUrl;
       productData.imageUrl = imageUrl;
       productData.imageOrientation = compressedResult.orientation;
       productData.imageAspectRatio = compressedResult.aspectRatio;
@@ -316,6 +327,16 @@ export const updateProduct = async (
 
     // Обновляем продукт
     await updateDoc(productRef, productData);
+    if (uploadedUrl && previous?.imageUrl) {
+      try {
+        const oldImageRef = ref(storage, previous.imageUrl);
+        const newImageRef = ref(storage, uploadedUrl);
+        // A deterministic path may have been overwritten: never delete the new image.
+        if (oldImageRef.fullPath !== newImageRef.fullPath) await deleteObject(oldImageRef);
+      } catch (error) {
+        console.warn('Old image cleanup failed:', error);
+      }
+    }
   } catch (error) {
     console.error('Error updating product: ', error);
     throw error;

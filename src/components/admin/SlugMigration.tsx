@@ -18,10 +18,15 @@ export default function SlugMigration() {
             setProgress(`Found ${products.length} products. Processing...`);
 
             let updatedCount = 0;
+            const usedSlugs = new Set(products.flatMap(product => product.slug ? [product.slug] : []));
 
             for (const product of products) {
                 if (!product.slug) {
-                    const slug = slugify(product.name);
+                    const baseSlug = slugify(product.name);
+                    let slug = baseSlug;
+                    let suffix = 2;
+                    while (usedSlugs.has(slug)) slug = `${baseSlug}-${suffix++}`;
+                    usedSlugs.add(slug);
                     await updateProduct(product.id, { slug });
                     updatedCount++;
                     setProgress(`Updated: ${product.name} -> ${slug}`);

@@ -1,18 +1,22 @@
-// netlify/functions/newsletter-signup.js
-//
-// Подписка на newsletter с автовыдачей промо-кода на первую покупку.
-//
-// Пайплайн:
-//   1. Валидация email.
-//   2. Отправка welcome-письма через Resend с уникальным промо-кодом.
-//   3. (Опционально) сохранение email в Resend audience для будущих
-//      рассылок — если задан RESEND_AUDIENCE_ID.
-//
-// На стороне клиента промо-код можно ввести на checkout — но для этого
-// нужна отдельная логика (пока обещаем в письме, применяет админ вручную
-// или добавим promo-код систему позже).
+// Newsletter signup (double opt-in / GDPR): creates a pending confirmation token
+// in Firestore and sends a confirmation email. Actual subscription happens only
+// after clicking the confirmation link in newsletter-confirm.cjs.
 
 const { Resend } = require('resend');
+const firebaseAdmin = require('./_lib/firebaseAdmin.cjs');
+const {
+  GENERIC_ERROR, stripCrlf, isValidEmail, getHeader,
+  getClientIp, readJsonBody, isHoneypotTripped,
+} = require('./_lib/formGuard.cjs');
+const { checkRateLimit } = require('./_lib/rateLimit.cjs');
+const {
+  EMAIL_THROTTLE_WINDOW_MS,
+  generateToken,
+  pendingExpiryMs,
+  getSiteUrl,
+  buildConfirmUrl,
+  buildConfirmationEmail,
+} = require('./_lib/newsletter.cjs');
 
 const ALLOWED_ORIGINS = [
   'https://kvitko-sweet.netlify.app',
@@ -21,25 +25,8 @@ const ALLOWED_ORIGINS = [
   'http://localhost:3000',
 ];
 
-function escapeHtml(v) {
-  if (v === null || v === undefined) return '';
-  return String(v)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function makePromoCode() {
-  // Простой человекочитаемый код. Для строгой безопасности можно
-  // подключить crypto.randomBytes, но для welcome-скидки достаточно.
-  const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
-  return `VITEJ10-${suffix}`;
-}
-
 exports.handler = async function (event) {
-  const origin = event.headers?.origin || event.headers?.Origin || '';
+  const origin = getHeader(event.headers, 'origin');
   const allowOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
 
   const headers = {
@@ -54,119 +41,128 @@ exports.handler = async function (event) {
     return { statusCode: 200, headers, body: '' };
   }
   if (event.httpMethod !== 'POST') {
-    return { statusCode: 405, headers, body: JSON.stringify({ message: 'Method not allowed' }) };
+    return { statusCode: 405, headers, body: JSON.stringify({ error: 'Metoda není povolena.' }) };
   }
 
   try {
-    const { email } = JSON.parse(event.body || '{}');
-    if (!email || typeof email !== 'string' || !email.includes('@')) {
+    const parsed = readJsonBody(event);
+    if (!parsed.ok) {
+      return { statusCode: parsed.statusCode, headers, body: JSON.stringify({ error: parsed.error }) };
+    }
+    const data = parsed.data;
+    if (isHoneypotTripped(data)) {
+      return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) };
+    }
+
+    const email = typeof data.email === 'string' ? data.email.trim() : '';
+    if (!isValidEmail(email)) {
       return {
         statusCode: 400,
         headers,
-        body: JSON.stringify({ message: 'Neplatný e-mail.' }),
+        body: JSON.stringify({ error: 'Zadejte prosím platný e-mail.', field: 'email' }),
       };
     }
 
     const apiKey = process.env.RESEND_API_KEY;
     if (!apiKey) {
-      console.error('RESEND_API_KEY is not configured');
+      console.error('newsletter-signup: RESEND_API_KEY is not configured');
       return {
         statusCode: 500,
         headers,
-        body: JSON.stringify({ message: 'Služba je dočasně nedostupná.' }),
+        body: JSON.stringify({ error: GENERIC_ERROR }),
       };
     }
 
-    const resend = new Resend(apiKey);
-    const promoCode = makePromoCode();
-    const safeEmail = escapeHtml(email);
-    const safePromo = escapeHtml(promoCode);
-
-    // 1. Welcome-email с промо
-    await resend.emails.send({
-      from: 'Kvitko Sweet <noreply@kvitko-sweet.netlify.app>',
-      to: email,
-      subject: 'Vítejte v Kvitko Sweet — vaše sleva 10 % 🌸',
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto;">
-          <div style="background: linear-gradient(135deg, #4CAF50, #8BC34A); padding: 30px; text-align: center;">
-            <h1 style="color: white; margin: 0;">🌸 Vítejte!</h1>
-          </div>
-          <div style="padding: 30px; background: #f9f9f9;">
-            <h2 style="color: #333;">Děkujeme za odběr novinek</h2>
-            <p>Jsme rádi, že jste s námi. Jako poděkování máte slevu <strong>10 %</strong> na první objednávku.</p>
-            <div style="background: white; padding: 20px; border-radius: 12px; margin: 24px 0; border: 2px dashed #4CAF50; text-align: center;">
-              <p style="margin: 0; color: #666; text-transform: uppercase; letter-spacing: 1px; font-size: 12px;">Váš promo kód</p>
-              <p style="font-size: 24px; font-weight: bold; margin: 8px 0; color: #4CAF50; letter-spacing: 2px;">${safePromo}</p>
-              <p style="margin: 0; color: #999; font-size: 12px;">Platí 30 dní na jakoukoli objednávku.</p>
-            </div>
-            <p style="text-align: center; margin-top: 30px;">
-              <a href="https://kvitko-sweet.netlify.app/catalog"
-                 style="display: inline-block; background: #4CAF50; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">
-                Prohlédnout katalog
-              </a>
-            </p>
-            <p style="color: #666; margin-top: 30px; font-size: 12px;">
-              Promo kód uveďte v poznámce k objednávce — florista slevu ručně aplikuje.
-              Brzy spustíme automatické uplatnění na checkoutu.
-            </p>
-          </div>
-          <div style="background: #333; color: white; padding: 20px; text-align: center; font-size: 12px;">
-            <p style="margin: 0;">Kvitko Sweet · Praha</p>
-            <p style="margin: 5px 0 0 0;">
-              <a href="https://kvitko-sweet.netlify.app" style="color: #8BC34A;">kvitko-sweet.netlify.app</a>
-            </p>
-          </div>
-        </div>
-      `,
-    });
-
-    // 2. Опционально — добавить в Resend audience (для будущих рассылок)
-    const audienceId = process.env.RESEND_AUDIENCE_ID;
-    if (audienceId) {
-      try {
-        await resend.contacts.create({
-          email,
-          audienceId,
-          unsubscribed: false,
-        });
-      } catch (audienceErr) {
-        // Не критично: письмо уже отправлено. Логируем и идём дальше.
-        console.warn('Failed to add to Resend audience:', audienceErr.message);
-      }
+    let admin;
+    try {
+      admin = firebaseAdmin.getAdmin();
+    } catch (err) {
+      console.error('newsletter-signup: admin init failed', err);
+      admin = null;
+    }
+    if (!admin) {
+      console.error('newsletter-signup: Firebase Admin credentials are not configured');
+      return {
+        statusCode: 500,
+        headers,
+        body: JSON.stringify({ error: GENERIC_ERROR }),
+      };
     }
 
-    // 3. Уведомить админа о новом подписчике
-    const adminEmail = process.env.ADMIN_EMAIL || 'kvetiny.na.paloucku@gmail.com';
+    const rate = await checkRateLimit({
+      bucket: 'newsletter-signup',
+      key: getClientIp(event),
+      max: 5,
+      windowMs: 10 * 60 * 1000,
+      fallbackToMemory: true,
+    });
+    if (rate.limited) {
+      return {
+        statusCode: 429,
+        headers: { ...headers, 'Retry-After': String(rate.retryAfterSec) },
+        body: JSON.stringify({ error: 'Příliš mnoho požadavků, zkuste to později.' }),
+      };
+    }
+
+    // Per-recipient throttle: silently succeed without sending a second confirmation email.
+    const normalizedEmail = email.toLowerCase();
+    const emailRate = await checkRateLimit({
+      bucket: 'newsletter-email',
+      key: normalizedEmail,
+      max: 1,
+      windowMs: EMAIL_THROTTLE_WINDOW_MS,
+      fallbackToMemory: true,
+    });
+    if (emailRate.limited) {
+      return {
+        statusCode: 200,
+        headers,
+        body: JSON.stringify({ ok: true }),
+      };
+    }
+
+    const token = generateToken();
+    const pendingRef = admin.db.collection('newsletterPending').doc(token);
+    await pendingRef.set({
+      email: normalizedEmail,
+      createdAt: admin.FieldValue.serverTimestamp(),
+      // Для TTL-политики Firestore (поле expiresAt).
+      expiresAt: admin.Timestamp.fromMillis(pendingExpiryMs(Date.now())),
+    });
+
+    const siteUrl = getSiteUrl(process.env);
+    const confirmUrl = buildConfirmUrl(siteUrl, token);
+    const confirmation = buildConfirmationEmail(confirmUrl, siteUrl);
+
+    const resend = new Resend(apiKey);
     try {
-      await resend.emails.send({
-        from: 'Kvitko Sweet <noreply@kvitko-sweet.netlify.app>',
-        to: adminEmail,
-        subject: `🆕 Nový odběratel newsletteru`,
-        html: `
-          <p>Přihlásil se nový odběratel:</p>
-          <p><strong>${safeEmail}</strong></p>
-          <p>Promo kód: <strong>${safePromo}</strong></p>
-        `,
+      const sendResult = await resend.emails.send({
+        from: stripCrlf('Kvitko Sweet <noreply@kvitko-sweet.netlify.app>'),
+        to: stripCrlf(normalizedEmail),
+        subject: stripCrlf(confirmation.subject),
+        html: confirmation.html,
       });
-    } catch (adminErr) {
-      console.warn('Failed to notify admin:', adminErr.message);
+      if (sendResult && sendResult.error) throw sendResult.error;
+    } catch (sendErr) {
+      try {
+        await pendingRef.delete();
+      } catch (delErr) {
+        console.warn('newsletter-signup: failed to delete pending doc after send failure:', delErr);
+      }
+      throw sendErr;
     }
 
     return {
       statusCode: 200,
       headers,
-      body: JSON.stringify({
-        success: true,
-        message: 'Děkujeme! Zkontrolujte e-mail — poslali jsme vám kód se slevou.',
-      }),
+      body: JSON.stringify({ ok: true }),
     };
   } catch (error) {
     console.error('Newsletter signup error:', error);
     return {
       statusCode: 500,
       headers,
-      body: JSON.stringify({ message: 'Nepodařilo se dokončit registraci.' }),
+      body: JSON.stringify({ error: GENERIC_ERROR }),
     };
   }
 };

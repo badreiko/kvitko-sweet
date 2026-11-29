@@ -1,5 +1,6 @@
 // src/firebase/services/flowerService.ts
 import { 
+  FieldValue,
   collection, 
   doc, 
   getDocs, 
@@ -8,11 +9,11 @@ import {
   updateDoc, 
   deleteDoc, 
   query, 
-  where,
-  orderBy
+  where
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../config';
+import { compressImage, validateImageFile } from '@/utils/imageCompression';
 
 // Константы для коллекций
 const FLOWERS_COLLECTION = 'flowers';
@@ -29,6 +30,8 @@ export interface MultiLanguageText {
 import { ItemType } from './bouquetFlowerService';
 
 // Интерфейс для цветка
+export type FlowerUpdate = { [K in keyof Flower]?: Flower[K] | FieldValue };
+
 export interface Flower {
   id: string;
   name: MultiLanguageText;
@@ -92,15 +95,14 @@ export const getFlowersByType = async (type: string): Promise<Flower[]> => {
   try {
     const q = query(
       collection(db, FLOWERS_COLLECTION),
-      where('type', '==', type),
-      orderBy('name', 'asc')
+      where('type', '==', type)
     );
     
     const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({
+    return (querySnapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data()
-    })) as Flower[];
+    })) as Flower[]).sort((a, b) => (a.name.cs || '').localeCompare(b.name.cs || '', 'cs'));
   } catch (error) {
     console.error('Error getting flowers by type: ', error);
     throw error;
@@ -112,15 +114,14 @@ export const getInStockFlowers = async (): Promise<Flower[]> => {
   try {
     const q = query(
       collection(db, FLOWERS_COLLECTION),
-      where('inStock', '==', true),
-      orderBy('name', 'asc')
+      where('inStock', '==', true)
     );
     
     const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({
+    return (querySnapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data()
-    })) as Flower[];
+    })) as Flower[]).sort((a, b) => (a.name.cs || '').localeCompare(b.name.cs || '', 'cs'));
   } catch (error) {
     console.error('Error getting in-stock flowers: ', error);
     throw error;
@@ -130,6 +131,10 @@ export const getInStockFlowers = async (): Promise<Flower[]> => {
 // Добавление нового цветка (для админа)
 export const addFlower = async (flower: Omit<Flower, 'id'>, imageFile?: File): Promise<string> => {
   try {
+    if (imageFile) {
+      const error = validateImageFile(imageFile);
+      if (error) throw new Error(error);
+    }
     // Создаем цветок без изображения
     const docRef = await addDoc(collection(db, FLOWERS_COLLECTION), {
       ...flower,
@@ -139,13 +144,17 @@ export const addFlower = async (flower: Omit<Flower, 'id'>, imageFile?: File): P
     
     // Если есть файл изображения, загружаем его
     if (imageFile) {
-      const imageRef = ref(storage, `flowers/${docRef.id}`);
-      await uploadBytes(imageRef, imageFile);
-      const imageUrl = await getDownloadURL(imageRef);
+      const imageRef = ref(storage, `flowers/${docRef.id}.webp`);
+      const compressed = await compressImage(imageFile, { maxSizeMB: 0.5, maxWidthOrHeight: 1200, quality: 0.85, fileType: 'image/webp' });
+      await uploadBytes(imageRef, compressed.file);
+      const baseUrl = await getDownloadURL(imageRef);
+      const imageUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
       
       // Обновляем цветок с URL изображения
       await updateDoc(docRef, {
-        imageUrl
+        imageUrl,
+        imageOrientation: compressed.orientation,
+        imageAspectRatio: compressed.aspectRatio,
       });
     }
     
@@ -159,10 +168,13 @@ export const addFlower = async (flower: Omit<Flower, 'id'>, imageFile?: File): P
 // Обновление цветка (для админа)
 export const updateFlower = async (
   flowerId: string, 
-  flowerData: Partial<Flower>, 
+  flowerData: FlowerUpdate,
   imageFile?: File
 ): Promise<void> => {
   try {
+    const previous = imageFile ? await getFlowerById(flowerId) : null;
+    let uploadedUrl: string | undefined;
+
     const flowerRef = doc(db, FLOWERS_COLLECTION, flowerId);
     
     // Обновляем дату изменения
@@ -170,26 +182,32 @@ export const updateFlower = async (
     
     // Если есть новый файл изображения, загружаем его
     if (imageFile) {
-      // Удаляем старое изображение, если оно существует
-      try {
-        const oldImageRef = ref(storage, `flowers/${flowerId}`);
-        await deleteObject(oldImageRef);
-      } catch (error) {
-        // Игнорируем ошибку, если старого изображения нет
-        console.log('No old image to delete or error: ', error);
-      }
-      
       // Загружаем новое изображение
-      const imageRef = ref(storage, `flowers/${flowerId}`);
-      await uploadBytes(imageRef, imageFile);
-      const imageUrl = await getDownloadURL(imageRef);
+      const imageRef = ref(storage, `flowers/${flowerId}.webp`);
+      const compressed = await compressImage(imageFile, { maxSizeMB: 0.5, maxWidthOrHeight: 1200, quality: 0.85, fileType: 'image/webp' });
+      await uploadBytes(imageRef, compressed.file);
+      const baseUrl = await getDownloadURL(imageRef);
+      const imageUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
       
       // Добавляем URL изображения в обновляемые данные
+      uploadedUrl = imageUrl;
       flowerData.imageUrl = imageUrl;
+      flowerData.imageOrientation = compressed.orientation;
+      flowerData.imageAspectRatio = compressed.aspectRatio;
     }
     
     // Обновляем цветок
     await updateDoc(flowerRef, flowerData);
+    if (uploadedUrl && previous?.imageUrl) {
+      try {
+        const oldImageRef = ref(storage, previous.imageUrl);
+        const newImageRef = ref(storage, uploadedUrl);
+        // A deterministic path may have been overwritten: never delete the new image.
+        if (oldImageRef.fullPath !== newImageRef.fullPath) await deleteObject(oldImageRef);
+      } catch (error) {
+        console.warn('Old image cleanup failed:', error);
+      }
+    }
   } catch (error) {
     console.error('Error updating flower: ', error);
     throw error;
@@ -199,12 +217,13 @@ export const updateFlower = async (
 // Удаление цветка (для админа)
 export const deleteFlower = async (flowerId: string): Promise<void> => {
   try {
+    const previous = await getFlowerById(flowerId);
     // Удаляем цветок
     await deleteDoc(doc(db, FLOWERS_COLLECTION, flowerId));
     
     // Удаляем изображение цветка, если оно существует
     try {
-      const imageRef = ref(storage, `flowers/${flowerId}`);
+      const imageRef = ref(storage, previous?.imageUrl || `flowers/${flowerId}.webp`);
       await deleteObject(imageRef);
     } catch (error) {
       // Игнорируем ошибку, если изображения нет

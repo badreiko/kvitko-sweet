@@ -12,7 +12,6 @@ import {
   doc,
   getDoc,
   setDoc,
-  updateDoc,
   serverTimestamp
 } from 'firebase/firestore';
 import { db } from '../firebase/config';
@@ -54,101 +53,76 @@ export function useCart() {
 }
 
 import { mergeCartItems } from './cartMerge';
+import { clampQuantity, sanitizeGuestCart } from '../lib/cartUtils';
+
+const mergeAndClamp = (items: CartItem[]) =>
+  mergeCartItems(items).map(item => ({ ...item, quantity: clampQuantity(item.quantity) }));
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const { user } = useAuth();
+  const userId = user?.id;
 
-  // Зеркало state в ref — нужно для безопасного persist в Firestore из
-  // функций, которые могут отстреливаться в любой момент (race-safe). При
-  // быстрых последовательных add/update вычисляем next-state внутри
-  // setCart(prev => ...), а сохраняем актуальный снимок через ref.
   const cartRef = useRef<CartItem[]>([]);
   const loadingRef = useRef(true);
-  // Если пользователь дёргает addToCart до завершения первичной загрузки,
-  // помечаем флаг и не позволяем перезаписать серверную корзину.
-  const hasPendingPrivateOpsRef = useRef(false);
+  const pendingOpsRef = useRef<Array<(items: CartItem[]) => CartItem[]>>([]);
 
-  // Сохранение корзины — берёт actual cart из ref, не из closure.
   const saveCartToDatabase = useCallback(async (itemsToSave?: CartItem[]) => {
     const cartData = itemsToSave ?? cartRef.current;
     try {
-      if (user) {
-        const cartRef2 = doc(db, CARTS_COLLECTION, user.id);
-        await updateDoc(cartRef2, {
+      if (userId) {
+        const cartRef2 = doc(db, CARTS_COLLECTION, userId);
+        await setDoc(cartRef2, {
           items: cartData,
           updatedAt: serverTimestamp()
-        });
+        }, { merge: true });
       } else {
         localStorage.setItem(GUEST_CART_KEY, JSON.stringify(cartData));
       }
     } catch (error) {
       console.error('Error saving cart:', error);
     }
-  }, [user]);
+  }, [userId]);
 
-  // Загрузка корзины при инициализации или смене пользователя.
   useEffect(() => {
     let cancelled = false;
     const loadCart = async () => {
       setLoading(true);
       loadingRef.current = true;
-      hasPendingPrivateOpsRef.current = false;
+      pendingOpsRef.current = [];
+      cartRef.current = [];
+      setCart([]);
       try {
-        if (user) {
-          const cartFsRef = doc(db, CARTS_COLLECTION, user.id);
-          const cartDoc = await getDoc(cartFsRef);
+        const guestCart = localStorage.getItem(GUEST_CART_KEY);
+        const guestItems = sanitizeGuestCart(guestCart);
+        let resolved = guestItems;
+        if (userId) {
+          const cartDoc = await getDoc(doc(db, CARTS_COLLECTION, userId));
           if (cancelled) return;
-
-          let serverItems: CartItem[] = [];
-          if (cartDoc.exists()) {
-            serverItems = cartDoc.data().items || [];
-          } else {
-            await setDoc(cartFsRef, { items: [], updatedAt: serverTimestamp() });
+          const serverItems = cartDoc.exists() ? sanitizeGuestCart(cartDoc.data().items) : [];
+          resolved = mergeAndClamp([...serverItems, ...guestItems]);
+        }
+        if (cancelled) return;
+        for (const operation of pendingOpsRef.current) resolved = operation(resolved);
+        pendingOpsRef.current = [];
+        cartRef.current = resolved;
+        setCart(resolved);
+        loadingRef.current = false;
+        if (userId) {
+          await setDoc(doc(db, CARTS_COLLECTION, userId), {
+            items: resolved,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+          if (!cancelled && guestCart !== null && localStorage.getItem(GUEST_CART_KEY) === guestCart) {
+            localStorage.removeItem(GUEST_CART_KEY);
           }
-
-          const guestCart = localStorage.getItem(GUEST_CART_KEY);
-          let resolved: CartItem[];
-          if (guestCart) {
-            const guestItems: CartItem[] = JSON.parse(guestCart);
-            if (guestItems.length > 0) {
-              resolved = mergeCartItems([...serverItems, ...guestItems]);
-              await updateDoc(cartFsRef, {
-                items: resolved,
-                updatedAt: serverTimestamp()
-              });
-              localStorage.removeItem(GUEST_CART_KEY);
-            } else {
-              resolved = serverItems;
-            }
-          } else {
-            resolved = serverItems;
-          }
-
-          // Если за время загрузки уже были локальные изменения (быстрый
-          // клик «Do košíku» во время load), мерджим их к серверной версии,
-          // а не перезаписываем.
-          if (hasPendingPrivateOpsRef.current && cartRef.current.length > 0) {
-            resolved = mergeCartItems([...resolved, ...cartRef.current]);
-            await updateDoc(cartFsRef, {
-              items: resolved,
-              updatedAt: serverTimestamp()
-            });
-          }
-
-          cartRef.current = resolved;
-          setCart(resolved);
         } else {
-          const guestCart = localStorage.getItem(GUEST_CART_KEY);
-          const resolved = guestCart ? JSON.parse(guestCart) : [];
-          cartRef.current = resolved;
-          setCart(resolved);
+          localStorage.setItem(GUEST_CART_KEY, JSON.stringify(resolved));
         }
       } catch (error) {
+        if (cancelled) return;
         console.error('Error loading cart:', error);
-        cartRef.current = [];
-        setCart([]);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -159,66 +133,39 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     loadCart();
     return () => { cancelled = true; };
-  }, [user]);
+  }, [userId]);
 
-  // Добавление товара. Functional setState + ref гарантируют, что 5 быстрых
-  // кликов дают +5, а не +1.
+  const changeCart = useCallback(async (operation: (items: CartItem[]) => CartItem[]) => {
+    const nextCart = operation(cartRef.current);
+    cartRef.current = nextCart;
+    setCart(nextCart);
+    if (loadingRef.current) {
+      pendingOpsRef.current.push(operation);
+      return;
+    }
+    await saveCartToDatabase(nextCart);
+  }, [saveCartToDatabase]);
+
   const addToCart = useCallback(async (item: Omit<CartItem, "quantity">) => {
-    let nextCart: CartItem[] = [];
-    setCart(prev => {
-      const idx = prev.findIndex(i => i.id === item.id);
-      if (idx >= 0) {
-        nextCart = prev.map((it, i) =>
-          i === idx ? { ...it, quantity: it.quantity + 1 } : it
-        );
-      } else {
-        nextCart = [...prev, { ...item, quantity: 1 }];
-      }
-      cartRef.current = nextCart;
-      return nextCart;
+    await changeCart(current => {
+      const idx = current.findIndex(i => i.id === item.id);
+      return idx >= 0
+        ? current.map((it, i) => i === idx
+          ? { ...it, quantity: clampQuantity(it.quantity + 1) } : it)
+        : [...current, { ...item, quantity: 1 }];
     });
-    if (loadingRef.current) {
-      hasPendingPrivateOpsRef.current = true;
-      return; // persist отложен до конца loadCart
-    }
-    await saveCartToDatabase(nextCart);
-  }, [saveCartToDatabase]);
+  }, [changeCart]);
 
-  // Удаление товара.
   const removeFromCart = useCallback(async (itemId: string) => {
-    let nextCart: CartItem[] = [];
-    setCart(prev => {
-      nextCart = prev.filter(item => item.id !== itemId);
-      cartRef.current = nextCart;
-      return nextCart;
-    });
-    if (loadingRef.current) {
-      hasPendingPrivateOpsRef.current = true;
-      return;
-    }
-    await saveCartToDatabase(nextCart);
-  }, [saveCartToDatabase]);
+    await changeCart(current => current.filter(item => item.id !== itemId));
+  }, [changeCart]);
 
-  // Обновление количества.
   const updateQuantity = useCallback(async (itemId: string, quantity: number) => {
-    if (quantity <= 0) {
-      await removeFromCart(itemId);
-      return;
-    }
-    let nextCart: CartItem[] = [];
-    setCart(prev => {
-      nextCart = prev.map(item =>
-        item.id === itemId ? { ...item, quantity } : item
-      );
-      cartRef.current = nextCart;
-      return nextCart;
-    });
-    if (loadingRef.current) {
-      hasPendingPrivateOpsRef.current = true;
-      return;
-    }
-    await saveCartToDatabase(nextCart);
-  }, [saveCartToDatabase, removeFromCart]);
+    if (quantity <= 0) return removeFromCart(itemId);
+    await changeCart(current => current.map(item =>
+      item.id === itemId ? { ...item, quantity: clampQuantity(quantity) } : item
+    ));
+  }, [changeCart, removeFromCart]);
 
   const getTotal = useCallback(() => {
     return cart.reduce((total, item) => total + item.price * item.quantity, 0);
@@ -228,13 +175,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return cart.reduce((count, item) => count + item.quantity, 0);
   }, [cart]);
 
-  // Очистка корзины. Возвращает Promise — критично для checkout.
   const clearCart = useCallback(async () => {
-    const emptyCart: CartItem[] = [];
-    cartRef.current = emptyCart;
-    setCart(emptyCart);
-    await saveCartToDatabase(emptyCart);
-  }, [saveCartToDatabase]);
+    await changeCart(() => []);
+  }, [changeCart]);
 
   const value = {
     cart,

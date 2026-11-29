@@ -31,6 +31,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import {
   User,
@@ -43,7 +44,7 @@ import {
 // Форматирование даты
 const formatDate = (date: Date | undefined) => {
   if (!date) return "-";
-  return new Intl.DateTimeFormat("ru-RU", {
+  return new Intl.DateTimeFormat("cs-CZ", {
     day: "numeric",
     month: "short",
     year: "numeric"
@@ -51,6 +52,7 @@ const formatDate = (date: Date | undefined) => {
 };
 
 const Users: FC = () => {
+  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -64,7 +66,7 @@ const Users: FC = () => {
       setUsers(data);
     } catch (error) {
       console.error("Error loading users:", error);
-      toast.error("Не удалось загрузить пользователей");
+      toast.error("Nepodařilo se načíst uživatele");
     } finally {
       setLoading(false);
     }
@@ -85,7 +87,7 @@ const Users: FC = () => {
       }
     }
 
-    // Фильтр по статусу
+    // Filtr podle stavu
     if (filterStatus !== "all" && user.status !== filterStatus) {
       return false;
     }
@@ -95,50 +97,62 @@ const Users: FC = () => {
 
   // Изменение статуса админа
   const handleToggleAdminStatus = async (user: User) => {
+    if (user.id === currentUser?.id) {
+      toast.error('Nelze provést u vlastního účtu');
+      return;
+    }
     try {
       await updateUserRole(user.id, !user.isAdmin);
       toast.success(
         user.isAdmin
-          ? `${user.displayName} больше не администратор`
-          : `${user.displayName} теперь администратор`
+          ? `${user.displayName} již není administrátor`
+          : `${user.displayName} je nyní administrátor`
       );
       loadUsers();
     } catch (error) {
       console.error("Error toggling admin status:", error);
-      toast.error("Не удалось изменить роль пользователя");
+      toast.error("Nepodařilo se změnit roli uživatele");
     }
   };
 
   // Изменение статуса блокировки
   const handleToggleBlockStatus = async (user: User) => {
+    if (user.id === currentUser?.id) {
+      toast.error('Nelze provést u vlastního účtu');
+      return;
+    }
     try {
       const newStatus = user.status === "active" ? "blocked" : "active";
       await updateUserStatus(user.id, newStatus);
       toast.success(
         newStatus === "blocked"
-          ? `${user.displayName} заблокирован`
-          : `${user.displayName} разблокирован`
+          ? `${user.displayName} byl zablokován`
+          : `${user.displayName} byl odblokován`
       );
       loadUsers();
     } catch (error) {
       console.error("Error toggling block status:", error);
-      toast.error("Не удалось изменить статус пользователя");
+      toast.error("Nepodařilo se změnit stav uživatele");
     }
   };
 
   // Удаление пользователя
   const handleDeleteUser = async (user: User) => {
-    if (!confirm(`Вы уверены, что хотите удалить пользователя "${user.displayName}"?`)) {
+    if (user.id === currentUser?.id) {
+      toast.error('Nelze provést u vlastního účtu');
+      return;
+    }
+    if (!confirm(`Opravdu chcete smazat uživatele "${user.displayName}"?`)) {
       return;
     }
 
     try {
       await deleteUser(user.id);
-      toast.success(`Пользователь ${user.displayName} удален`);
+      toast.success(`Uživatel ${user.displayName} byl smazán`);
       loadUsers();
     } catch (error) {
       console.error("Error deleting user:", error);
-      toast.error("Не удалось удалить пользователя");
+      toast.error("Nepodařilo se smazat uživatele");
     }
   };
 
@@ -147,9 +161,9 @@ const Users: FC = () => {
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Пользователи</h2>
+            <h2 className="text-2xl font-bold tracking-tight">Uživatelé</h2>
             <p className="text-muted-foreground">
-              Управление пользователями и их правами доступа ({users.length} всего)
+              Správa uživatelů a jejich oprávnění ({users.length} celkem)
             </p>
           </div>
 
@@ -158,7 +172,7 @@ const Users: FC = () => {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 type="search"
-                placeholder="Поиск по имени или email..."
+                placeholder="Hledat podle jména nebo e-mailu..."
                 className="pl-8 w-full md:w-[300px]"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -171,16 +185,16 @@ const Users: FC = () => {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Фильтр по статусу</DropdownMenuLabel>
+                <DropdownMenuLabel>Filtr podle stavu</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setFilterStatus("all")}>
-                  Все пользователи
+                  Všichni uživatelé
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setFilterStatus("active")}>
-                  Только активные
+                  Pouze aktivní
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setFilterStatus("blocked")}>
-                  Только заблокированные
+                  Pouze blokovaní
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -193,10 +207,10 @@ const Users: FC = () => {
         <Card>
           <CardHeader className="p-4">
             <CardTitle className="text-base">
-              Список пользователей
+              Seznam uživatelů
               {filterStatus !== "all" && (
                 <Badge variant="secondary" className="ml-2">
-                  {filterStatus === "active" ? "Активные" : "Заблокированные"}
+                  {filterStatus === "active" ? "Aktivní" : "Blokovaní"}
                 </Badge>
               )}
             </CardTitle>
@@ -209,23 +223,23 @@ const Users: FC = () => {
             ) : filteredUsers.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center">
                 <UsersIcon className="h-12 w-12 text-muted-foreground mb-4" />
-                <h3 className="text-lg font-medium">Пользователи не найдены</h3>
+                <h3 className="text-lg font-medium">Nebyli nalezeni žádní uživatelé</h3>
                 <p className="text-muted-foreground mt-1">
                   {searchTerm || filterStatus !== "all"
-                    ? "Попробуйте изменить параметры поиска или фильтра"
-                    : "В системе пока нет зарегистрированных пользователей"}
+                    ? "Zkuste změnit hledání nebo filtr"
+                    : "Zatím nejsou registrováni žádní uživatelé"}
                 </p>
               </div>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Пользователь</TableHead>
-                    <TableHead className="hidden md:table-cell">Дата регистрации</TableHead>
-                    <TableHead className="hidden md:table-cell">Последний вход</TableHead>
-                    <TableHead>Статус</TableHead>
-                    <TableHead>Роль</TableHead>
-                    <TableHead className="text-right">Действия</TableHead>
+                    <TableHead>Uživatel</TableHead>
+                    <TableHead className="hidden md:table-cell">Datum registrace</TableHead>
+                    <TableHead className="hidden md:table-cell">Poslední přihlášení</TableHead>
+                    <TableHead>Stav</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead className="text-right">Akce</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -248,6 +262,12 @@ const Users: FC = () => {
                               <Mail className="h-3 w-3 mr-1" />
                               {user.email}
                             </div>
+                            {(user.phoneNumber || user.phone) && (
+                              <div className="text-sm text-muted-foreground">{user.phoneNumber || user.phone}</div>
+                            )}
+                            {user.address && (
+                              <div className="text-sm text-muted-foreground">{user.address}</div>
+                            )}
                           </div>
                         </div>
                       </TableCell>
@@ -255,44 +275,52 @@ const Users: FC = () => {
                       <TableCell className="hidden md:table-cell">{formatDate(user.lastLogin)}</TableCell>
                       <TableCell>
                         {user.status === "active" ? (
-                          <Badge variant="outline" className="bg-green-50 text-green-600 border-green-200">Активен</Badge>
+                          <Badge variant="outline" className="bg-green-50 text-green-600 border-green-200">Aktivní</Badge>
                         ) : (
-                          <Badge variant="outline" className="bg-red-50 text-red-600 border-red-200">Заблокирован</Badge>
+                          <Badge variant="outline" className="bg-red-50 text-red-600 border-red-200">Blokovaný</Badge>
                         )}
                       </TableCell>
                       <TableCell>
                         {user.isAdmin ? (
                           <Badge variant="outline" className="bg-purple-50 text-purple-600 border-purple-200">
                             <ShieldAlert className="h-3 w-3 mr-1" />
-                            Администратор
+                            Administrátor
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="bg-blue-50 text-blue-600 border-blue-200">
                             <Shield className="h-3 w-3 mr-1" />
-                            Пользователь
+                            Uživatel
                           </Badge>
                         )}
                       </TableCell>
                       <TableCell className="text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm">Действия</Button>
+                            <Button variant="ghost" size="sm">Akce</Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Управление пользователем</DropdownMenuLabel>
+                            <DropdownMenuLabel>Správa uživatele</DropdownMenuLabel>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => handleToggleAdminStatus(user)}>
-                              {user.isAdmin ? "Снять права админа" : "Сделать админом"}
+                            <DropdownMenuItem
+                              disabled={user.id === currentUser?.id}
+                              title={user.id === currentUser?.id ? 'Nelze provést u vlastního účtu' : undefined}
+                              onClick={() => handleToggleAdminStatus(user)}>
+                              {user.isAdmin ? "Odebrat práva administrátora" : "Nastavit jako administrátora"}
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleToggleBlockStatus(user)}>
-                              {user.status === "active" ? "Заблокировать" : "Разблокировать"}
+                            <DropdownMenuItem
+                              disabled={user.id === currentUser?.id}
+                              title={user.id === currentUser?.id ? 'Nelze provést u vlastního účtu' : undefined}
+                              onClick={() => handleToggleBlockStatus(user)}>
+                              {user.status === "active" ? "Zablokovat" : "Odblokovat"}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
                               className="text-red-600"
+                              disabled={user.id === currentUser?.id}
+                              title={user.id === currentUser?.id ? 'Nelze provést u vlastního účtu' : undefined}
                               onClick={() => handleDeleteUser(user)}
                             >
-                              Удалить пользователя
+                              Smazat uživatele
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>

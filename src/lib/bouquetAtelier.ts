@@ -1,3 +1,4 @@
+import { findPaletteColor } from '@/lib/flowerPalette';
 import type { HeroThemeId } from '@/firebase/services/settingsService';
 
 /** Цветок, пригодный для мини-конструктора на главной. */
@@ -8,6 +9,7 @@ export interface AtelierFlower {
   imageUrl: string;
   colorHex?: string;
   color?: string;
+  stockQuantity?: number;
 }
 
 /** Один стебель в букете (одного цветка может быть несколько стеблей). */
@@ -27,22 +29,9 @@ const THEME_COLORS: Record<HeroThemeId, string[]> = {
   christmas: ['#D32F2F', '#FFFFFF', '#EE8FB0', '#F6D04D'],
 };
 
-/** Оттенок по названию цвета — для цветов без colorHex в базе. */
-const COLOR_NAME_HEX: Record<string, string> = {
-  'oranžová': '#F28C28',
-  'červená': '#D32F2F',
-  'žlutá': '#F6D04D',
-  'růžová': '#EE8FB0',
-  'světle růžová': '#F8CFDC',
-  'fialová': '#8E5BB5',
-  'bílá': '#FFFFFF',
-  'korálová': '#F27C6B',
-  'vícebarevná': '#E9A0B0',
-};
-
 export function flowerHex(flower: Pick<AtelierFlower, 'colorHex' | 'color'>): string | null {
   if (flower.colorHex && /^#[0-9a-f]{6}$/i.test(flower.colorHex)) return flower.colorHex;
-  return COLOR_NAME_HEX[(flower.color ?? '').trim().toLowerCase()] ?? null;
+  return findPaletteColor(flower.color)?.hex ?? null;
 }
 
 function rgb(hex: string): [number, number, number] {
@@ -60,6 +49,24 @@ let stemCounter = 0;
 export function makeStem(flowerId: string): AtelierStem {
   stemCounter += 1;
   return { key: `${flowerId}-${stemCounter}`, flowerId };
+}
+
+/** Ограничиваем букет остатками и общим числом стеблей, сохраняя порядок. */
+export function capStems(stems: AtelierStem[], flowers: AtelierFlower[], maxStems: number): AtelierStem[] {
+  const byId = new Map(flowers.map(flower => [flower.id, flower]));
+  const counts = new Map<string, number>();
+  const result: AtelierStem[] = [];
+  for (const stem of stems) {
+    if (result.length >= maxStems) break;
+    const flower = byId.get(stem.flowerId);
+    if (!flower) continue;
+    const count = counts.get(stem.flowerId) ?? 0;
+    const cap = typeof flower.stockQuantity === 'number' && flower.stockQuantity > 0 ? flower.stockQuantity : Infinity;
+    if (count >= cap) continue;
+    counts.set(stem.flowerId, count + 1);
+    result.push(stem);
+  }
+  return result;
 }
 
 /**

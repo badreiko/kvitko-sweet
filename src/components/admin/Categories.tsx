@@ -1,3 +1,5 @@
+import { slugify } from '@/utils/slugify';
+import { deleteField } from 'firebase/firestore';
 import { FC, useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,13 +26,15 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { readImageDimensions } from "@/utils/imageCompression";
+import { readImageDimensions, validateImageFile } from "@/utils/imageCompression";
 import { checkAspect } from "@/utils/aspectRatio";
 import { ImageUploadHint } from "@/components/admin/ImageUploadHint";
 import { FocalPointPicker, FocalPoint } from "@/components/admin/FocalPointPicker";
 import {
   Category,
   getAllCategories,
+  getCategoryById,
+  CategoryUpdate,
   addCategory,
   updateCategory,
   deleteCategory
@@ -104,21 +108,13 @@ const Categories: FC = () => {
     setNewCategory(prev => ({ ...prev, isActive: checked }));
   };
 
-  // Генерация slug из названия
-  const generateSlug = (name: string) => {
-    return name
-      .toLowerCase()
-      .replace(/[^\w\s]/gi, '')
-      .replace(/\s+/g, '-');
-  };
-
   // Обработчик изменения названия для автогенерации slug
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const name = e.target.value;
     setNewCategory(prev => ({
       ...prev,
       name,
-      slug: generateSlug(name)
+      slug: isEditDialogOpen ? prev.slug : slugify(name)
     }));
   };
 
@@ -126,6 +122,12 @@ const Categories: FC = () => {
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        toast.error(validationError);
+        e.target.value = '';
+        return;
+      }
       setImageFile(file);
 
       const reader = new FileReader();
@@ -171,23 +173,18 @@ const Categories: FC = () => {
       const categoryData = {
         name: newCategory.name,
         slug: newCategory.slug,
-        description: newCategory.description || "",
-        imageUrl: newCategory.imageUrl || "",
-        order: newCategory.order ?? categories.length,
+        ...(newCategory.description ? { description: newCategory.description } : {}),
+        ...(newCategory.imageUrl ? { imageUrl: newCategory.imageUrl } : {}),
+        ...(newCategory.order !== undefined ? { order: newCategory.order } : {}),
         isActive: newCategory.isActive === undefined ? true : newCategory.isActive,
-        imageFocalPoint: focalPoint,
-        imageZoom,
+        ...(focalPoint ? { imageFocalPoint: focalPoint } : {}),
+        ...(imageZoom !== undefined ? { imageZoom } : {}),
       };
 
       const categoryId = await addCategory(categoryData as Omit<Category, 'id'>, imageFile || undefined);
 
-      // Добавляем новую категорию в локальный state (обновляем с учетом реального imageUrl, если он был загружен)
-      const newCategoryWithImage = { ...categoryData, id: categoryId } as Category;
-      // Временно ставим local preview, пока страница не перезагрузится, чтобы юзер видел картинку
-      if (imagePreview && !newCategory.imageUrl) {
-        newCategoryWithImage.imageUrl = imagePreview;
-      }
-      setCategories(prev => [...prev, newCategoryWithImage]);
+      const savedCategory = await getCategoryById(categoryId);
+      if (savedCategory) setCategories(prev => [...prev, savedCategory]);
 
       // Сбрасываем форму
       setNewCategory({
@@ -221,7 +218,7 @@ const Categories: FC = () => {
       slug: category.slug,
       description: category.description,
       imageUrl: category.imageUrl || "",
-      order: category.order ?? 0,
+      order: category.order,
       isActive: category.isActive
     });
     setImageFile(null);
@@ -240,29 +237,21 @@ const Categories: FC = () => {
       }
 
       setLoading(true);
-      const categoryData: Partial<Category> = {
+      const categoryData: CategoryUpdate = {
         name: newCategory.name,
         slug: newCategory.slug,
-        description: newCategory.description || "",
-        imageUrl: newCategory.imageUrl || "",
-        order: newCategory.order ?? 0,
+        description: newCategory.description || deleteField(),
+        imageUrl: newCategory.imageUrl || deleteField(),
+        order: newCategory.order ?? deleteField(),
         isActive: newCategory.isActive === undefined ? true : newCategory.isActive,
-        imageFocalPoint: focalPoint,
-        imageZoom,
+        imageFocalPoint: focalPoint ?? deleteField(),
+        imageZoom: imageZoom ?? deleteField(),
       };
 
       await updateCategory(currentCategory.id, categoryData, imageFile || undefined);
 
-      // Обновляем категорию в локальном state
-      // Временно ставим local preview
-      if (imagePreview && !newCategory.imageUrl) {
-        categoryData.imageUrl = imagePreview;
-      }
-      setCategories(prev =>
-        prev.map(cat =>
-          cat.id === currentCategory.id ? { ...cat, ...categoryData } : cat
-        )
-      );
+      const savedCategory = await getCategoryById(currentCategory.id);
+      if (savedCategory) setCategories(prev => prev.map(cat => cat.id === savedCategory.id ? savedCategory : cat));
 
       setImageFile(null);
       setImagePreview(null);
@@ -424,7 +413,7 @@ const Categories: FC = () => {
                     type="number"
                     placeholder="0"
                     value={newCategory.order ?? ""}
-                    onChange={(e) => setNewCategory(prev => ({ ...prev, order: Number(e.target.value) }))}
+                    onChange={(e) => setNewCategory(prev => ({ ...prev, order: e.target.value === "" ? undefined : Number(e.target.value) }))}
                   />
                 </div>
                 <div className="flex items-center justify-between">
@@ -655,7 +644,7 @@ const Categories: FC = () => {
                   type="number"
                   placeholder="0"
                   value={newCategory.order ?? ""}
-                  onChange={(e) => setNewCategory(prev => ({ ...prev, order: Number(e.target.value) }))}
+                  onChange={(e) => setNewCategory(prev => ({ ...prev, order: e.target.value === "" ? undefined : Number(e.target.value) }))}
                 />
               </div>
               <div className="flex items-center justify-between">

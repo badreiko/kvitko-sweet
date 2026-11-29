@@ -3,7 +3,7 @@ import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { initializeFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
-import { getAnalytics, Analytics } from "firebase/analytics";
+import { getAnalytics, isSupported, Analytics } from "firebase/analytics";
 
 // Firebase конфигурация (можно переопределить через переменные окружения)
 const firebaseConfig = {
@@ -30,8 +30,6 @@ export const db = initializeFirestore(app, {
 export const storage = getStorage(app);
 
 // Analytics только в браузере
-let analytics: Analytics | null = null;
-if (typeof window !== 'undefined') {
-  analytics = getAnalytics(app);
-}
-export { analytics };
+export const analytics: Promise<Analytics | null> = typeof window !== 'undefined'
+  ? isSupported().then(supported => supported ? getAnalytics(app) : null).catch(() => null)
+  : Promise.resolve(null);

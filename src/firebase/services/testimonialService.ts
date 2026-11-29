@@ -9,6 +9,7 @@ import {
     deleteDoc,
     query,
     orderBy,
+    where,
     limit,
     Timestamp
 } from 'firebase/firestore';
@@ -81,6 +82,7 @@ export const getActiveTestimonials = async (maxCount: number = 10): Promise<Test
     try {
         const q = query(
             collection(db, TESTIMONIALS_COLLECTION),
+            where('isActive', '==', true),
             orderBy('createdAt', 'desc'),
             limit(maxCount)
         );
@@ -95,8 +97,7 @@ export const getActiveTestimonials = async (maxCount: number = 10): Promise<Test
                     createdAt: data.createdAt?.toDate() || new Date(),
                     updatedAt: data.updatedAt?.toDate()
                 } as Testimonial;
-            })
-            .filter(t => t.isActive !== false); // Фильтруем только активные
+            });
 
         return testimonials;
     } catch (error) {

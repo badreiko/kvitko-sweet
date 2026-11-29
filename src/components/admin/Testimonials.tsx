@@ -46,6 +46,9 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { deleteField, doc, updateDoc } from "firebase/firestore";
+import { deleteObject, ref } from "firebase/storage";
+import { db, storage } from "@/firebase/config";
 import {
     Testimonial,
     getAllTestimonials,
@@ -99,6 +102,7 @@ const Testimonials: FC = () => {
     const [formData, setFormData] = useState({
         name: "",
         comment: "",
+        productName: "",
         rating: 5,
         isActive: true
     });
@@ -140,7 +144,7 @@ const Testimonials: FC = () => {
     // Открытие формы для создания
     const handleCreate = () => {
         setSelectedTestimonial(null);
-        setFormData({ name: "", comment: "", rating: 5, isActive: true });
+        setFormData({ name: "", comment: "", productName: "", rating: 5, isActive: true });
         setImageFile(null);
         setImagePreview(null);
         setIsFormDialogOpen(true);
@@ -152,6 +156,7 @@ const Testimonials: FC = () => {
         setFormData({
             name: testimonial.name,
             comment: testimonial.comment,
+            productName: testimonial.productName || "",
             rating: testimonial.rating,
             isActive: testimonial.isActive
         });
@@ -220,6 +225,18 @@ const Testimonials: FC = () => {
                     imageFile || undefined,
                     (progress) => setCompressionProgress(progress)
                 );
+                const removedAvatar = !imagePreview && !imageFile && selectedTestimonial.imageUrl;
+                await updateDoc(doc(db, 'testimonials', selectedTestimonial.id), {
+                    productName: formData.productName.trim() || deleteField(),
+                    ...(removedAvatar ? { imageUrl: deleteField() } : {})
+                });
+                if (removedAvatar) {
+                    try {
+                        await deleteObject(ref(storage, removedAvatar));
+                    } catch {
+                        // Удаление файла не должно мешать сохранению отзыва.
+                    }
+                }
                 toast.success("Отзыв обновлен");
             } else {
                 // Создание
@@ -506,6 +523,16 @@ const Testimonials: FC = () => {
                                 onChange={(e) => setFormData({ ...formData, comment: e.target.value })}
                                 placeholder="Введите текст отзыва"
                                 rows={4}
+                                disabled={isSaving}
+                            />
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="productName">Название товара</Label>
+                            <Input
+                                id="productName"
+                                value={formData.productName}
+                                onChange={(e) => setFormData({ ...formData, productName: e.target.value })}
                                 disabled={isSaving}
                             />
                         </div>

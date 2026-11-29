@@ -1,14 +1,14 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { ViteImageOptimizer } from 'vite-plugin-image-optimizer'
 import path from 'path'
-import { fileURLToPath } from 'url'
 import fs from 'fs'
 
 // Функция для копирования файла _redirects после сборки
-const copyRedirects = () => {
+const copyRedirects = (): Plugin => {
   return {
     name: 'copy-redirects',
+    apply: 'build',
     closeBundle() {
       const sourcePath = path.resolve(__dirname, 'public', '_redirects')
       const targetPath = path.resolve(__dirname, 'dist', '_redirects')
@@ -65,16 +65,16 @@ export default defineConfig({
         main: path.resolve(__dirname, 'index.html')
       },
       output: {
-        // Намеренно держим vendor одним монолитным чанком. Дробление
-        // node_modules между несколькими manualChunks в Rollup может
-        // создать circular import между чанками и привести к TDZ-ошибке
-        // вида "cannot access lexical declaration 'n' before initialization"
-        // в production. Один vendor чанк = один порядок инициализации.
-        //
-        // Главный win всё равно сохраняется: код админки уходит в свой
-        // ленивый чанк через React.lazy в App.tsx, и витрина его не качает.
+        // Делим независимые семейства зависимостей; общие зависимости остаются в vendor.
+        // Циклы между чанками могут вызвать TDZ в production: после сборки проверяем
+        // статические импорты и объединяем циклические группы. Админка остаётся lazy.
         manualChunks(id) {
           if (id.includes('node_modules')) {
+            const modulePath = id.replace(/\\/g, '/');
+            if (/\/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom|@remix-run\/router)\//.test(modulePath)) return 'react-vendor';
+            if (/\/node_modules\/(firebase|@firebase\/[^/]+)\//.test(modulePath)) return 'firebase';
+            if (/\/node_modules\/(framer-motion|motion-dom|motion-utils)\//.test(modulePath)) return 'motion';
+            if (/\/node_modules\/(@radix-ui\/[^/]+|@floating-ui\/[^/]+|aria-hidden|react-remove-scroll[^/]*|react-style-singleton|use-callback-ref|use-sidecar)\//.test(modulePath)) return 'radix';
             return 'vendor';
           }
           if (id.includes('/src/components/admin/')) {
@@ -87,8 +87,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@app': path.resolve(__dirname, './app')
+      '@': path.resolve(__dirname, './src')
     }
   },
   optimizeDeps: {

@@ -1,3 +1,4 @@
+import { getSafeMapEmbedUrl } from "@/lib/mapEmbed";
 import { FC, useState, useEffect, useRef } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +42,8 @@ const Settings: FC = () => {
     setSettings(update);
     setSavedSettings(update);
   };
+  const safeMapEmbedUrl = getSafeMapEmbedUrl(settings.mapEmbedUrl);
+  const mapEmbedUrlInvalid = Boolean(settings.mapEmbedUrl.trim()) && !safeMapEmbedUrl;
   const isDirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
   const [uploadingSection, setUploadingSection] = useState<string | null>(null);
   const [uploadingHero, setUploadingHero] = useState<string | null>(null);
@@ -98,6 +101,10 @@ const Settings: FC = () => {
   };
 
   const handleSaveSettings = async () => {
+    if (mapEmbedUrlInvalid) {
+      toast.error("Укажите корректную HTTPS-ссылку для встраивания Google Maps");
+      return;
+    }
     setIsSaving(true);
     try {
       const snapshot = settings;
@@ -519,14 +526,20 @@ const Settings: FC = () => {
                       placeholder="https://www.google.com/maps/embed?..."
                       className="min-h-[80px]"
                     />
+                    {mapEmbedUrlInvalid && (
+                      <p className="text-sm text-destructive" role="alert">
+                        Укажите корректную HTTPS-ссылку для встраивания Google Maps
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       Вставьте ссылку из тега src iframe, который можно получить на Google Maps (Поделиться - Встраивание карт)
                     </p>
                   </div>
-                  {settings.mapEmbedUrl && (
+                  {safeMapEmbedUrl && (
                     <div className="mt-4 border rounded-md overflow-hidden aspect-video max-w-xl">
                       <iframe
-                        src={settings.mapEmbedUrl}
+                        src={safeMapEmbedUrl}
+                        sandbox="allow-scripts allow-same-origin allow-popups"
                         title="Google Maps Location"
                         width="100%"
                         height="100%"

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Menu, X, ShoppingCart, User, Search, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import {
   NavigationMenu,
@@ -30,6 +30,7 @@ import { CartDrawer } from "@/components/CartDrawer";
 const Header = () => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isCartOpen, setIsCartOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { user, logout } = useAuth();
   const { getItemsCount } = useCart();
@@ -155,14 +156,14 @@ const Header = () => {
               onClick={() => setIsSearchOpen(!isSearchOpen)}
               aria-label="Hledat"
             >
-              <Search className="h-5 w-5" />
+              <Search aria-hidden="true" className="h-5 w-5" />
             </Button>
 
             {user ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" aria-label="Můj účet">
-                    <User className="h-5 w-5" />
+                    <User aria-hidden="true" className="h-5 w-5" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
@@ -187,22 +188,22 @@ const Header = () => {
                     className="text-destructive focus:text-destructive"
                     onClick={handleLogout}
                   >
-                    <LogOut className="mr-2 h-4 w-4" />
+                    <LogOut aria-hidden="true" className="mr-2 h-4 w-4" />
                     <span>Odhlásit se</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <Link to="/login">
-                <Button variant="ghost" size="icon" aria-label="Můj účet">
-                  <User className="h-5 w-5" />
-                </Button>
-              </Link>
+              <Button asChild variant="ghost" size="icon" aria-label="Můj účet">
+                <Link to="/login">
+                  <User aria-hidden="true" className="h-5 w-5" />
+                </Link>
+              </Button>
             )}
 
-            <CartDrawer>
+            <CartDrawer open={isCartOpen} onOpenChange={setIsCartOpen}>
               <Button variant="ghost" size="icon" className="relative" aria-label="Košík">
-                <ShoppingCart className="h-5 w-5" />
+                <ShoppingCart aria-hidden="true" className="h-5 w-5" />
                 {itemsCount > 0 && (
                   <Badge className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs">
                     {itemsCount}
@@ -214,21 +215,17 @@ const Header = () => {
             {/* Mobile Menu Trigger */}
             <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="md:hidden" aria-label="Menu">
-                  <Menu className="h-5 w-5" />
+                <Button variant="ghost" size="icon" className="md:hidden" aria-label="Otevřít menu">
+                  <Menu aria-hidden="true" className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right">
+              <SheetContent side="right" onCloseAutoFocus={(event) => {
+                if (isCartOpen) event.preventDefault();
+              }}>
+                <SheetTitle className="sr-only">Menu</SheetTitle>
                 <div className="flex flex-col h-full">
                   <div className="flex items-center justify-between mb-6">
                     <Logo showText={false} size="sm" />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                    >
-                      <X className="h-5 w-5" />
-                    </Button>
                   </div>
 
                   {/* User info in mobile menu */}
@@ -236,7 +233,7 @@ const Header = () => {
                     <div className="mb-6 p-4 bg-muted rounded-lg">
                       <div className="flex items-center">
                         <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center mr-3">
-                          <User className="h-5 w-5 text-primary" />
+                          <User aria-hidden="true" className="h-5 w-5 text-primary" />
                         </div>
                         <div>
                           <p className="font-medium">{user.displayName || 'Uživatel'}</p>
@@ -294,15 +291,15 @@ const Header = () => {
                   <div className="mt-auto flex flex-col gap-4">
                     {user ? (
                       <>
-                        <Link
-                          to="/account"
-                          onClick={() => setIsMobileMenuOpen(false)}
-                        >
-                          <Button variant="outline" className="w-full">
-                            <User className="mr-2 h-4 w-4" />
+                        <Button asChild variant="outline" className="w-full">
+                          <Link
+                            to="/account"
+                            onClick={() => setIsMobileMenuOpen(false)}
+                          >
+                            <User aria-hidden="true" className="mr-2 h-4 w-4" />
                             Můj účet
-                          </Button>
-                        </Link>
+                          </Link>
+                        </Button>
                         <Button
                           variant="ghost"
                           className="w-full"
@@ -311,30 +308,31 @@ const Header = () => {
                             setIsMobileMenuOpen(false);
                           }}
                         >
-                          <LogOut className="mr-2 h-4 w-4" />
+                          <LogOut aria-hidden="true" className="mr-2 h-4 w-4" />
                           Odhlásit se
                         </Button>
                       </>
                     ) : (
-                      <Link
-                        to="/login"
-                        onClick={() => setIsMobileMenuOpen(false)}
-                      >
-                        <Button variant="outline" className="w-full">
-                          <User className="mr-2 h-4 w-4" />
+                      <Button asChild variant="outline" className="w-full">
+                        <Link
+                          to="/login"
+                          onClick={() => setIsMobileMenuOpen(false)}
+                        >
+                          <User aria-hidden="true" className="mr-2 h-4 w-4" />
                           Přihlásit se
-                        </Button>
-                      </Link>
+                        </Link>
+                      </Button>
                     )}
-                    <CartDrawer>
-                      <Button className="w-full">
-                        <ShoppingCart className="mr-2 h-4 w-4" />
+                    <Button className="w-full" onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      setIsCartOpen(true);
+                    }}>
+                        <ShoppingCart aria-hidden="true" className="mr-2 h-4 w-4" />
                         Košík
                         {itemsCount > 0 && (
                           <Badge className="ml-2 bg-secondary text-secondary-foreground hover:bg-secondary/80">{itemsCount}</Badge>
                         )}
-                      </Button>
-                    </CartDrawer>
+                    </Button>
                   </div>
                 </div>
               </SheetContent>
@@ -346,9 +344,9 @@ const Header = () => {
         {isSearchOpen && (
           <form onSubmit={handleSearchSubmit} className="mt-4 animate-fade-in">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Search aria-hidden="true" className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Hledat produkty..."
+                aria-label="Hledat produkty" placeholder="Hledat produkty..."
                 className="pl-10 pr-10"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -358,13 +356,13 @@ const Header = () => {
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="absolute right-1 top-1/2 transform -translate-y-1/2"
+                aria-label="Zavřít vyhledávání" className="absolute right-1 top-1/2 transform -translate-y-1/2"
                 onClick={() => {
                   setSearchQuery("");
                   setIsSearchOpen(false);
                 }}
               >
-                <X className="h-4 w-4" />
+                <X aria-hidden="true" className="h-4 w-4" />
               </Button>
             </div>
           </form>

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { getAllFlowers } from '@/firebase/services/flowerService';
 import { useSiteTheme } from '@/context/SiteThemeContext';
 import {
+  capStems,
   encodeStems,
   fanLayout,
   makeStem,
@@ -97,6 +98,7 @@ export function BouquetAtelier() {
             imageUrl: item.imageUrl!,
             colorHex: item.colorHex,
             color: item.color,
+            stockQuantity: item.stockQuantity,
           })));
       })
       .catch(error => console.error('BouquetAtelier: failed to load flowers', error))
@@ -106,7 +108,7 @@ export function BouquetAtelier() {
 
   // Пока посетитель ничего не трогал — показываем сезонный букет текущей темы.
   useEffect(() => {
-    if (!touched && flowers.length) setStems(seasonalBouquet(flowers, themeId));
+    if (!touched && flowers.length) setStems(capStems(seasonalBouquet(flowers, themeId), flowers, MAX_STEMS));
   }, [flowers, themeId, touched]);
 
   const byId = useMemo(() => new Map(flowers.map(flower => [flower.id, flower])), [flowers]);
@@ -116,9 +118,14 @@ export function BouquetAtelier() {
   const full = stems.length >= MAX_STEMS;
 
   const add = (id: string) => {
-    if (full) return;
     setTouched(true);
-    setStems(prev => [...prev, makeStem(id)]);
+    setStems(prev => {
+      const flower = byId.get(id);
+      if (!flower || prev.length >= MAX_STEMS) return prev;
+      const cap = typeof flower.stockQuantity === 'number' && flower.stockQuantity > 0 ? flower.stockQuantity : Infinity;
+      if (prev.filter(stem => stem.flowerId === id).length >= cap) return prev;
+      return [...prev, makeStem(id)];
+    });
   };
   const removeOne = (id: string) => {
     setTouched(true);
@@ -127,7 +134,7 @@ export function BouquetAtelier() {
       return index < 0 ? prev : [...prev.slice(0, index), ...prev.slice(index + 1)];
     });
   };
-  const surprise = () => { setTouched(true); setStems(randomBouquet(flowers)); };
+  const surprise = () => { setTouched(true); setStems(capStems(randomBouquet(flowers), flowers, MAX_STEMS)); };
   const reset = () => { setTouched(true); setStems([]); };
 
   const configuratorUrl = stems.length ? `/custom-bouquet?flowers=${encodeURIComponent(encodeStems(stems))}` : '/custom-bouquet';
@@ -166,13 +173,14 @@ export function BouquetAtelier() {
               <div className="-mx-4 px-4 pt-2 sm:mx-0 sm:px-0 flex sm:grid sm:grid-cols-7 gap-2 overflow-x-auto sm:overflow-visible pb-2 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {flowers.map(flower => {
                   const count = countOf(flower.id);
+                  const capped = typeof flower.stockQuantity === 'number' && flower.stockQuantity > 0 && count >= flower.stockQuantity;
                   return (
                     <div key={flower.id} className="relative shrink-0 w-[76px] sm:w-auto">
                       <button
                         type="button"
                         onClick={() => add(flower.id)}
-                        disabled={full}
-                        title={`${flower.name} · ${flower.price} Kč / ks`}
+                        disabled={full || capped}
+                        title={capped ? `${flower.name} · Vybrali jste všechny dostupné kusy` : full ? `Maximálně ${MAX_STEMS} stonků` : `${flower.name} · ${flower.price} Kč / ks`}
                         className={`group w-full rounded-2xl border bg-background/80 p-1.5 pb-2 text-center transition-all hover:-translate-y-0.5 hover:shadow-md disabled:opacity-50 disabled:hover:translate-y-0 ${count ? 'border-season-clay' : 'border-season-line'}`}
                       >
                         <img src={flower.imageUrl} alt="" loading="lazy" className="mx-auto aspect-square w-full object-contain transition-transform group-hover:scale-110" />
@@ -209,12 +217,19 @@ export function BouquetAtelier() {
                 </p>
               </div>
               <div className="flex w-full sm:w-auto sm:flex-1 flex-wrap items-center gap-2 sm:justify-end lg:justify-start [&>a]:flex-1 sm:[&>a]:flex-none">
-                <Button size="lg" className="rounded-full px-6" asChild>
-                  <Link to={configuratorUrl}>
+                {stems.length === 0 ? (
+                  <Button size="lg" className="rounded-full px-6" disabled>
                     Dokončit kytici
                     <ArrowRight className="ml-2 h-4 w-4" />
-                  </Link>
-                </Button>
+                  </Button>
+                ) : (
+                  <Button size="lg" className="rounded-full px-6" asChild>
+                    <Link to={configuratorUrl}>
+                      Dokončit kytici
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </Link>
+                  </Button>
+                )}
                 <Button type="button" variant="outline" size="lg" className="rounded-full border-season-line bg-background/60 px-5 hover:text-season-accent" onClick={surprise} disabled={!flowers.length}>
                   <Shuffle className="mr-2 h-4 w-4" />
                   Překvapte mě

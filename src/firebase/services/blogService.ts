@@ -9,6 +9,8 @@ import {
   deleteDoc,
   query,
   orderBy,
+  where,
+  limit,
   serverTimestamp,
   Timestamp
 } from 'firebase/firestore';
@@ -44,8 +46,7 @@ const BLOG_POSTS_COLLECTION = 'blogPosts';
 // Получение всех опубликованных постов
 export const getAllPublishedPosts = async (): Promise<BlogPost[]> => {
   try {
-    // Fetch all and filter client-side to avoid composite index requirement
-    const q = query(collection(db, BLOG_POSTS_COLLECTION));
+    const q = query(collection(db, BLOG_POSTS_COLLECTION), where('published', '==', true), orderBy('publishedAt', 'desc'));
 
     const querySnapshot = await getDocs(q);
     const allPosts = querySnapshot.docs.map(doc => ({
@@ -55,10 +56,7 @@ export const getAllPublishedPosts = async (): Promise<BlogPost[]> => {
       createdAt: (doc.data().createdAt as Timestamp)?.toDate()
     })) as BlogPost[];
 
-    // Filter published and sort by publishedAt descending
-    return allPosts
-      .filter(post => post.published)
-      .sort((a, b) => (b.publishedAt?.getTime() || 0) - (a.publishedAt?.getTime() || 0));
+    return allPosts;
   } catch (error) {
     console.error('Error getting blog posts: ', error);
     throw error;
@@ -105,6 +103,7 @@ export const getPostById = async (postId: string): Promise<BlogPost | null> => {
       return null;
     }
   } catch (error) {
+    if ((error as { code?: string }).code === 'permission-denied') return null;
     console.error('Error getting blog post: ', error);
     throw error;
   }
@@ -113,7 +112,6 @@ export const getPostById = async (postId: string): Promise<BlogPost | null> => {
 // Получение последних постов
 export const getRecentPosts = async (postsCount = 3): Promise<BlogPost[]> => {
   try {
-    // Reuse getAllPublishedPosts to avoid composite index
     const allPosts = await getAllPublishedPosts();
     return allPosts.slice(0, postsCount);
   } catch (error) {
@@ -125,9 +123,11 @@ export const getRecentPosts = async (postsCount = 3): Promise<BlogPost[]> => {
 // Получение постов по тегу
 export const getPostsByTag = async (tag: string): Promise<BlogPost[]> => {
   try {
-    // Reuse getAllPublishedPosts to avoid composite index
-    const allPosts = await getAllPublishedPosts();
-    return allPosts.filter(post => post.tags?.includes(tag));
+    const snapshot = await getDocs(query(collection(db, BLOG_POSTS_COLLECTION),
+      where('published', '==', true), where('tags', 'array-contains', tag), orderBy('publishedAt', 'desc')));
+    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data(),
+      publishedAt: doc.data().publishedAt?.toDate(), createdAt: doc.data().createdAt?.toDate()
+    } as BlogPost));
   } catch (error) {
     console.error('Error getting posts by tag: ', error);
     throw error;
@@ -293,9 +293,9 @@ export const deletePost = async (postId: string): Promise<void> => {
 };
 
 // Получение всех тегов блога
-export const getAllBlogTags = async (): Promise<string[]> => {
+export const getAllBlogTags = async (includeDrafts = false): Promise<string[]> => {
   try {
-    const querySnapshot = await getDocs(collection(db, BLOG_POSTS_COLLECTION));
+    const querySnapshot = await getDocs(includeDrafts ? collection(db, BLOG_POSTS_COLLECTION) : query(collection(db, BLOG_POSTS_COLLECTION), where('published', '==', true)));
 
     // Собираем все теги из всех постов
     const tagsSet = new Set<string>();
@@ -316,8 +316,13 @@ export const getAllBlogTags = async (): Promise<string[]> => {
 // Получение связанных постов по тегу
 export const getRelatedPosts = async (postId: string, tag: string, limitCount: number = 3): Promise<BlogPost[]> => {
   try {
-    // Reuse getPostsByTag to avoid composite index
-    const tagPosts = await getPostsByTag(tag);
+    if (limitCount <= 0) return [];
+    const snapshot = await getDocs(query(collection(db, BLOG_POSTS_COLLECTION),
+      where('published', '==', true), where('tags', 'array-contains', tag),
+      orderBy('publishedAt', 'desc'), limit(limitCount + 1)));
+    const tagPosts = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data(),
+      publishedAt: doc.data().publishedAt?.toDate(), createdAt: doc.data().createdAt?.toDate()
+    } as BlogPost));
 
     // Filter out current post and limit results
     return tagPosts

@@ -1,49 +1,49 @@
 // src/assets/index.ts
 // Букеты
-export { default as SpringBouquet } from './products/bouquets/spring-bouquet.png';
-export { default as RosesBouquet } from './products/bouquets/roses-bouquet.png';
-export { default as SunflowerBouquet } from './products/bouquets/sunflower-bouquet.png';
-export { default as WeddingBouquet } from './products/bouquets/wedding-bouquet.png';
+export { default as SpringBouquet } from './products/bouquets/spring-bouquet.webp';
+export { default as RosesBouquet } from './products/bouquets/roses-bouquet.webp';
+export { default as SunflowerBouquet } from './products/bouquets/sunflower-bouquet.webp';
+export { default as WeddingBouquet } from './products/bouquets/wedding-bouquet.webp';
 
 // Растения
-export { default as MonsteraPlant } from './products/plants/monstera.png';
-export { default as FicusPlant } from './products/plants/ficus-lyrata.png';
+export { default as MonsteraPlant } from './products/plants/monstera.webp';
+export { default as FicusPlant } from './products/plants/ficus-lyrata.webp';
 
 // Подарки
-export { default as GiftBox } from './products/gifts/gift-box.png';
-export { default as GiftBasket } from './products/gifts/gift-basket.png';
+export { default as GiftBox } from './products/gifts/gift-box.webp';
+export { default as GiftBasket } from './products/gifts/gift-basket.webp';
 
 // Блог - существующие
 export { default as FlowerCare } from './blog/flower-care.webp';
-export { default as SeasonalFlowers } from './blog/seasonal-flowers.png';
+export { default as SeasonalFlowers } from './blog/seasonal-flowers.webp';
 export { default as FlowerSymbolism } from './blog/flower-symbolism.webp';
 
 // Отзывы
-export { default as ClientFemale } from './testimonials/happy-client-female.png';
-export { default as ClientMale } from './testimonials/business-client.png';
-export { default as ClientFamily } from './testimonials/family-celebration.png';
+export { default as ClientFemale } from './testimonials/happy-client-female.webp';
+export { default as ClientMale } from './testimonials/business-client.webp';
+export { default as ClientFamily } from './testimonials/family-celebration.webp';
 
 // Цветы
-export { default as Rose } from './products/flowers/rose.png';
-export { default as Tulip } from './products/flowers/tulip.png';
-export { default as Peony } from './products/flowers/peony.png';
-export { default as Sunflower } from './products/flowers/sunflower.png';
-export { default as Lily } from './products/flowers/lily.png';
-export { default as Gerbera } from './products/flowers/gerbera.png';
-export { default as Chrysanthemum } from './products/flowers/chrysanthemum.png';
-export { default as Eustoma } from './products/flowers/eustoma.png';
+export { default as Rose } from './products/flowers/rose.webp';
+export { default as Tulip } from './products/flowers/tulip.webp';
+export { default as Peony } from './products/flowers/peony.webp';
+export { default as Sunflower } from './products/flowers/sunflower.webp';
+export { default as Lily } from './products/flowers/lily.webp';
+export { default as Gerbera } from './products/flowers/gerbera.webp';
+export { default as Chrysanthemum } from './products/flowers/chrysanthemum.webp';
+export { default as Eustoma } from './products/flowers/eustoma.webp';
 
 // Материалы упаковки
-export { default as NaturalPaper } from './products/wrapping/natural-paper.png';
-export { default as LuxuryPaper } from './products/wrapping/luxury-paper.png';
-export { default as JuteFabric } from './products/wrapping/jute-fabric.png';
-export { default as GiftBoxWrapping } from './products/wrapping/gift-box-wrapping.png';
+export { default as NaturalPaper } from './products/wrapping/natural-paper.webp';
+export { default as LuxuryPaper } from './products/wrapping/luxury-paper.webp';
+export { default as JuteFabric } from './products/wrapping/jute-fabric.webp';
+export { default as GiftBoxWrapping } from './products/wrapping/gift-box-wrapping.webp';
 
 // Дополнительные товары
-export { default as ChocolateBox } from './products/additional/chocolate-box.png';
-export { default as TeddyBear } from './products/additional/teddy-bear.png';
-export { default as WineBottle } from './products/additional/wine-bottle.png';
-export { default as ScentedCandle } from './products/additional/scented-candle.png';
+export { default as ChocolateBox } from './products/additional/chocolate-box.webp';
+export { default as TeddyBear } from './products/additional/teddy-bear.webp';
+export { default as WineBottle } from './products/additional/wine-bottle.webp';
+export { default as ScentedCandle } from './products/additional/scented-candle.webp';
 
 // Блог - новые (добавляем к существующим)
 export { default as OccasionFlowers } from './blog/occasion-flowers.webp';

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   User,
@@ -15,7 +15,6 @@ import {
   Truck,
   Store,
   ChevronRight,
-  ShieldAlert,
   Loader2,
   CheckCircle2,
   Clock,
@@ -27,11 +26,14 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
+import { resetPassword } from "@/firebase/services/authService";
 import Layout from "@/components/layout/Layout";
 import { getUserOrders, getUserCustomBouquets, Order, CustomBouquet } from "@/firebase/services/orderService";
 
 export default function Account() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
   const activeTab = searchParams.get("tab") || "profile";
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -51,6 +53,20 @@ export default function Account() {
       country: user?.address?.country || ""
     }
   });
+
+  useEffect(() => {
+    setProfileData({
+      displayName: user?.displayName || "",
+      email: user?.email || "",
+      phoneNumber: user?.phoneNumber || "",
+      address: {
+        street: user?.address?.street || "",
+        city: user?.address?.city || "",
+        postalCode: user?.address?.postalCode || "",
+        country: user?.address?.country || ""
+      }
+    });
+  }, [user]);
 
   useEffect(() => {
     if (user) {
@@ -112,6 +128,20 @@ export default function Account() {
       toast.error('Nepodařilo se aktualizovat profil. Zkuste to prosím později.');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    if (!user?.email || isResettingPassword) return;
+    setIsResettingPassword(true);
+    try {
+      await resetPassword(user.email);
+      toast.success('Odkaz pro obnovení hesla byl odeslán na váš e-mail.');
+    } catch (error) {
+      console.error('Password reset error:', error);
+      toast.error('Nepodařilo se odeslat odkaz pro obnovení hesla. Zkuste to prosím později.');
+    } finally {
+      setIsResettingPassword(false);
     }
   };
 
@@ -543,7 +573,7 @@ export default function Account() {
                                   </div>
 
                                   {bouquet.status === 'draft' && (
-                                    <Button className="w-full mt-6 rounded-xl hover:-translate-y-0.5 transition-transform">
+                                    <Button onClick={() => navigate('/cart')} className="w-full mt-6 rounded-xl hover:-translate-y-0.5 transition-transform">
                                       Dokončit objednávku
                                     </Button>
                                   )}
@@ -589,20 +619,8 @@ export default function Account() {
                             <p className="text-muted-foreground mb-6 text-sm md:text-base max-w-2xl">
                               Pokud si přejete změnit heslo, zašleme vám na vaši e-mailovou adresu odkaz pro vytvoření nového hesla.
                             </p>
-                            <Button variant="outline" className="rounded-xl border-border/50 hover:bg-muted/50">
+                            <Button onClick={handlePasswordReset} disabled={isResettingPassword || !user?.email} variant="outline" className="rounded-xl border-border/50 hover:bg-muted/50">
                               Odeslat odkaz pro reset hesla
-                            </Button>
-                          </div>
-
-                          <div className="bg-red-50/50 dark:bg-red-950/10 border border-red-100 dark:border-red-900/30 rounded-2xl p-6">
-                            <h3 className="text-lg font-medium text-red-600 dark:text-red-400 mb-2 flex items-center gap-2">
-                              <ShieldAlert className="h-5 w-5" /> Nebezpečná zóna
-                            </h3>
-                            <p className="text-red-600/80 dark:text-red-400/80 mb-6 text-sm md:text-base max-w-2xl">
-                              Tato akce je nevratná. Jakmile svůj účet smažete, nebudete jej moci obnovit a ztratíte přístup k historii objednávek a uloženým kyticím.
-                            </p>
-                            <Button variant="destructive" className="rounded-xl">
-                              Trvale smazat můj účet
                             </Button>
                           </div>
                         </div>

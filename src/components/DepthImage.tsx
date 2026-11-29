@@ -72,6 +72,7 @@ export function DepthImage({
   const fresh: LoadState = { key, fg: false, bg: false, error: false };
   const [loadState, setLoadState] = useState<LoadState>(fresh);
   const current = loadState.key === key ? loadState : fresh;
+  const failed = current.error;
   const ready = current.fg && (!backgroundUrl || current.bg);
 
   const markLoaded = (layer: "fg" | "bg") =>
@@ -79,6 +80,7 @@ export function DepthImage({
   const markError = () => setLoadState({ ...fresh, error: true });
 
   useEffect(() => {
+    if (failed) return;
     const stage = stageRef.current;
     const target = hoverTargetRef?.current ?? stage;
     if (!stage || !target) return;
@@ -158,7 +160,7 @@ export function DepthImage({
       target.removeEventListener("pointerleave", reset);
       reset();
     };
-  }, [hoverTargetRef]);
+  }, [hoverTargetRef, failed, key]);
 
   if (current.error) return <>{fallback}</>;
 

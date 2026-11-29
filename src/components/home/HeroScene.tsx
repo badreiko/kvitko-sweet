@@ -15,6 +15,9 @@ import { sceneAssetUrl } from '@/lib/heroScenes/assets';
 
 /** Альфа-карта слоя в уменьшенном виде (96 px) — для попадания курсором по форме цветка. */
 function alphaMap(img: HTMLImageElement): AlphaMap {
+  if (img.naturalWidth <= 0 || img.naturalHeight <= 0) {
+    return { width: 1, height: 1, ratio: 1, alpha: new Uint8Array(1) };
+  }
   const width = 96;
   const height = Math.max(1, Math.round((width * img.naturalHeight) / img.naturalWidth));
   const canvas = document.createElement('canvas');
@@ -46,8 +49,11 @@ export default function HeroScene({ scene, pulse = 0, interactive = true, classN
   const layersRef = useRef<LayerState[]>([]);
   const mapsRef = useRef<Record<string, AlphaMap>>({});
   const pointerRef = useRef<Pointer>({ x: 0, y: 0, on: false });
-  const kickRef = useRef<() => void>(() => {});
-  const [loaded, setLoaded] = useState(false);
+  const kickRef = useRef<() => void>(() => undefined);
+  const [loadedScene, setLoadedScene] = useState<HeroSceneId | null>(null);
+  const loaded = loadedScene === scene;
+  const [animating, setAnimating] = useState(false);
+  const reducedRef = useRef(false);
   const { view, layers: specs } = sceneData(scene);
   // Кадр сцены: всё видимое целиком, без обрезки.
   const [vx, vy, vx1, vy1] = view;
@@ -58,10 +64,16 @@ export default function HeroScene({ scene, pulse = 0, interactive = true, classN
     const stage = stageRef.current;
     if (!stage) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setLoadedScene(null);
+    setAnimating(false);
+    mapsRef.current = {};
+    pointerRef.current = { x: 0, y: 0, on: false };
+    reducedRef.current = reduced.matches;
     const layers = createLayers(specs);
     layersRef.current = layers;
     let frame = 0;
-    let previous = 0;
+    let previous: number | null = null;
+    let visible = false;
     let cancelled = false;
     // Сцена в единицах → пиксели: обновляется при изменении размера.
     let scale = stage.clientWidth / vw;
@@ -71,24 +83,52 @@ export default function HeroScene({ scene, pulse = 0, interactive = true, classN
       if (el) el.style.transform = `translate(-50%,-50%) translate(${(layer.dx * scale).toFixed(2)}px,${(layer.dy * scale).toFixed(2)}px) rotate(${(layer.a + layer.r).toFixed(4)}rad)`;
     };
 
+    layers.forEach(paint);
+
     const tick = (time: number) => {
-      const dt = Math.min((time - previous) / 1000 || 0.016, 0.032);
+      frame = 0;
+      if (cancelled || reduced.matches || !visible || document.hidden) {
+        setAnimating(false);
+        return;
+      }
+      const dt = previous === null ? 0 : Math.max(0, Math.min((time - previous) / 1000, 0.032));
       previous = time;
       const pointer = pointerRef.current;
       const selected = pickLayer(layers, mapsRef.current, pointer);
       const busy = stepLayers(layers, selected, pointer, dt);
       for (const layer of layers) if (layer.moving) paint(layer);
       frame = busy ? requestAnimationFrame(tick) : 0;
+      if (!busy) setAnimating(false);
     };
     const kick = () => {
-      if (reduced.matches || cancelled || frame) return;
-      previous = performance.now();
+      if (reduced.matches || cancelled || frame || !visible || document.hidden) return;
+      previous = null;
+      setAnimating(true);
       frame = requestAnimationFrame(tick);
     };
     kickRef.current = kick;
+    const pause = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      previous = null;
+      pointerRef.current.on = false;
+      setAnimating(false);
+    };
+    const visibility = new IntersectionObserver(entries => {
+      visible = entries.some(entry => entry.isIntersecting);
+      if (visible && !document.hidden) kick();
+      else pause();
+    });
+    visibility.observe(stage);
+    const onVisibilityChange = () => {
+      if (document.hidden) pause();
+      else kick();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const resize = new ResizeObserver(() => {
       scale = stage.clientWidth / vw;
+      layers.forEach(paint);
     });
     resize.observe(stage);
 
@@ -99,22 +139,22 @@ export default function HeroScene({ scene, pulse = 0, interactive = true, classN
       if (!url) { resolve(); return; }
       const img = new Image();
       img.onload = () => {
-        try { mapsRef.current[asset] = alphaMap(img); } catch { /* без альфа-карты слой просто не реагирует */ }
+        try { if (!cancelled) mapsRef.current[asset] = alphaMap(img); } catch { /* без альфа-карты слой просто не реагирует */ }
         resolve();
       };
       img.onerror = () => resolve();
       img.src = url;
     }))).then(() => {
       if (cancelled) return;
-      setLoaded(true);
+      setLoadedScene(scene);
       // Мягкая волна при появлении.
       if (!reduced.matches) { startPulse(layers, 0.45); kick(); }
     });
 
     const onReducedChange = () => {
-      if (!reduced.matches) return;
-      cancelAnimationFrame(frame);
-      frame = 0;
+      reducedRef.current = reduced.matches;
+      if (!reduced.matches) { kick(); return; }
+      pause();
       settleLayers(layers);
       layers.forEach(paint);
     };
@@ -124,18 +164,26 @@ export default function HeroScene({ scene, pulse = 0, interactive = true, classN
       cancelled = true;
       cancelAnimationFrame(frame);
       resize.disconnect();
+      visibility.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      kickRef.current = () => undefined;
       reduced.removeEventListener?.('change', onReducedChange);
     };
-  }, [specs, vw]);
+  }, [scene, specs, vw]);
 
   useEffect(() => {
-    if (!pulse || !loaded) return;
+    if (!pulse || !loaded || reducedRef.current) return;
     startPulse(layersRef.current, 1);
     kickRef.current();
   }, [pulse, loaded]);
 
   const updatePointer = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (reducedRef.current) return;
     const box = event.currentTarget.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) {
+      pointerRef.current.on = false;
+      return;
+    }
     pointerRef.current = {
       x: vx + ((event.clientX - box.left) / box.width) * vw,
       y: vy + ((event.clientY - box.top) / box.height) * vh,
@@ -154,7 +202,7 @@ export default function HeroScene({ scene, pulse = 0, interactive = true, classN
       ref={stageRef}
       role="img"
       aria-label={HERO_SCENES[scene].ariaLabel}
-      className={`hero-scene ${loaded ? 'is-loaded' : ''} ${className}`}
+      className={`hero-scene ${loaded ? 'is-loaded' : ''} ${animating ? 'is-animating' : ''} ${className}`}
       style={style}
       onPointerMove={interactive ? updatePointer : undefined}
       onPointerDown={interactive ? updatePointer : undefined}

@@ -1,5 +1,5 @@
 import { db } from "../config";
-import { collection, getDocs, doc, getDoc, addDoc, updateDoc, query, where, orderBy, limit, increment, deleteDoc } from "firebase/firestore";
+import { collection, getDocs, doc, getDoc, query, where, orderBy, limit, increment, writeBatch } from "firebase/firestore";
 import { serverTimestamp } from "firebase/firestore";
 import { subDays, format } from "date-fns";
 
@@ -81,51 +81,55 @@ export const recordPostView = async (
     // server-side дедуп и полагаемся на клиентский localStorage
     // (см. src/utils/blogTracking.ts).
     let shouldRecord = true;
-    try {
-      const thirtyMinutesAgo = new Date();
-      thirtyMinutesAgo.setMinutes(thirtyMinutesAgo.getMinutes() - 30);
+    if (data.userId) {
+      try {
+        const thirtyMinutesAgo = new Date();
+        thirtyMinutesAgo.setMinutes(thirtyMinutesAgo.getMinutes() - 30);
 
-      const q = data.userId
-        ? query(
-            collection(db, BLOG_VIEWS_COLLECTION),
-            where("postId", "==", postId),
-            where("userId", "==", data.userId),
-            where("createdAt", ">=", thirtyMinutesAgo)
-          )
-        : query(
-            collection(db, BLOG_VIEWS_COLLECTION),
-            where("postId", "==", postId),
-            where("ip", "==", data.ip),
-            where("createdAt", ">=", thirtyMinutesAgo)
-          );
-
-      const viewsSnapshot = await getDocs(q);
-      shouldRecord = viewsSnapshot.empty;
-    } catch (dedupErr) {
-      const code = (dedupErr as { code?: string }).code;
-      if (code === "failed-precondition") {
-        // Missing composite index → deploy `firestore.indexes.json`.
-        // Записываем всё равно, дедуп будет работать на клиенте.
-        console.warn(
-          "[recordPostView] Missing Firestore index for blogViews. " +
-            "Run `firebase deploy --only firestore:indexes` to enable " +
-            "server-side view deduplication."
+        const q = query(
+          collection(db, BLOG_VIEWS_COLLECTION),
+          where("postId", "==", postId),
+          where("userId", "==", data.userId),
+          where("createdAt", ">=", thirtyMinutesAgo)
         );
-      } else {
-        throw dedupErr;
+
+        const viewsSnapshot = await getDocs(q);
+        shouldRecord = viewsSnapshot.empty;
+      } catch (dedupErr) {
+        const code = (dedupErr as { code?: string }).code;
+        if (code === "failed-precondition") {
+          // Missing composite index → deploy `firestore.indexes.json`.
+          // Записываем всё равно, дедуп будет работать на клиенте.
+          console.warn(
+            "[recordPostView] Missing Firestore index for blogViews. " +
+              "Run `firebase deploy --only firestore:indexes` to enable " +
+              "server-side view deduplication."
+          );
+        } else if (code === "permission-denied") {
+          // blogViews читает только админ (и автор — свои просмотры по userId).
+          // Гостевой дедуп-запрос по плейсхолдеру ip отклоняется rules —
+          // это ожидаемо: дедуп гостей делает клиент (localStorage).
+        } else {
+          throw dedupErr;
+        }
       }
     }
 
     if (shouldRecord) {
-      await addDoc(collection(db, BLOG_VIEWS_COLLECTION), {
+      const batch = writeBatch(db);
+      batch.set(doc(collection(db, BLOG_VIEWS_COLLECTION)), {
         postId,
-        ...data,
+        ip: data.ip,
+        userAgent: data.userAgent,
+        ...(data.userId ? { userId: data.userId } : {}),
+        ...(data.referer !== undefined ? { referer: data.referer } : {}),
         createdAt: serverTimestamp(),
       });
-      await updateDoc(postRef, {
+      batch.update(postRef, {
         viewCount: increment(1),
         updatedAt: serverTimestamp(),
       });
+      await batch.commit();
     }
   } catch (error) {
     console.error("Error recording post view:", error);
@@ -151,7 +155,8 @@ export const recordPostInteraction = async (
     }
     
     // Добавляем запись о взаимодействии
-    await addDoc(collection(db, BLOG_INTERACTIONS_COLLECTION), {
+    const batch = writeBatch(db);
+    batch.set(doc(collection(db, BLOG_INTERACTIONS_COLLECTION)), {
       postId,
       type,
       userId,
@@ -175,7 +180,8 @@ export const recordPostInteraction = async (
         break;
     }
     
-    await updateDoc(postRef, updateData);
+    batch.update(postRef, updateData);
+    await batch.commit();
   } catch (error) {
     console.error(`Error recording post ${type}:`, error);
     throw error;
@@ -213,7 +219,8 @@ export const removePostInteraction = async (
     if (!interactionsSnapshot.empty) {
       // Удаляем только самую последнюю запись
       const interactionDoc = interactionsSnapshot.docs[0];
-      await deleteDoc(interactionDoc.ref);
+      const batch = writeBatch(db);
+      batch.delete(interactionDoc.ref);
       
       // Уменьшаем соответствующий счетчик в посте
       const updateData: any = {
@@ -232,7 +239,8 @@ export const removePostInteraction = async (
           break;
       }
       
-      await updateDoc(postRef, updateData);
+      batch.update(postRef, updateData);
+      await batch.commit();
     }
   } catch (error) {
     console.error(`Error removing post ${type}:`, error);
@@ -395,4 +403,11 @@ export const getBlogStats = async (): Promise<{
     console.error("Error getting blog stats:", error);
     throw error;
   }
+};
+
+// Read only this user's own interaction documents, as required by Firestore rules.
+export const hasPostLike = async (postId: string, userId: string): Promise<boolean> => {
+  const snapshot = await getDocs(query(collection(db, BLOG_INTERACTIONS_COLLECTION),
+    where("postId", "==", postId), where("type", "==", InteractionType.LIKE), where("userId", "==", userId)));
+  return !snapshot.empty;
 };

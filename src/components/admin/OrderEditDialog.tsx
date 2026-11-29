@@ -62,14 +62,19 @@ const OrderEditDialog: FC<OrderEditDialogProps> = ({
     // Load data on mount
     useEffect(() => {
         const loadData = async () => {
-            const [zones, storesList, payments] = await Promise.all([
-                getAllDeliveryZones(),
-                getAllStores(),
-                getAllPaymentMethods()
-            ]);
-            setDeliveryZones(zones);
-            setStores(storesList);
-            setPaymentMethods(payments);
+            try {
+                const [zones, storesList, payments] = await Promise.all([
+                    getAllDeliveryZones(),
+                    getAllStores(),
+                    getAllPaymentMethods()
+                ]);
+                setDeliveryZones(zones);
+                setStores(storesList);
+                setPaymentMethods(payments);
+            } catch (error) {
+                console.error('Error loading order edit data:', error);
+                toast.error('Ошибка загрузки данных заказа');
+            }
         };
         loadData();
     }, []);
@@ -94,15 +99,18 @@ const OrderEditDialog: FC<OrderEditDialogProps> = ({
         }
     }, [order]);
 
+    const getDeliveryPrice = (itemsTotal: number): number => {
+        if (deliveryType === 'pickup') return 0;
+        const zone = deliveryZones.find(z => z.id === selectedZone);
+        if (!zone) return 0;
+        if (zone.freeOver && itemsTotal >= zone.freeOver) return 0;
+        return zone.price;
+    };
+
     const calculateNewTotal = (): number => {
         if (!order) return 0;
         const itemsTotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-        let deliveryPrice = 0;
-        if (deliveryType === 'delivery') {
-            const zone = deliveryZones.find(z => z.id === selectedZone);
-            deliveryPrice = zone?.price || 0;
-        }
-        return itemsTotal + deliveryPrice;
+        return itemsTotal + getDeliveryPrice(itemsTotal);
     };
 
     const handleSave = async () => {
@@ -123,7 +131,7 @@ const OrderEditDialog: FC<OrderEditDialogProps> = ({
                     zoneName: deliveryType === 'pickup'
                         ? (store ? `${store.name} - ${store.address}` : '')
                         : (zone?.name || ''),
-                    price: deliveryType === 'delivery' ? (zone?.price || 0) : 0
+                    price: getDeliveryPrice(order.items.reduce((sum, item) => sum + item.price * item.quantity, 0))
                 },
                 payment: {
                     methodId: paymentMethodId,

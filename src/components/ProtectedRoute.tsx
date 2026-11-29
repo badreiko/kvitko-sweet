@@ -21,7 +21,7 @@ export default function ProtectedRoute({ children, adminOnly = false }: Protecte
         <div className="container-custom py-16 flex items-center justify-center">
           <div className="text-center">
             <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-primary border-r-transparent mb-4"></div>
-            <p className="text-lg">Проверка авторизации...</p>
+            <p className="text-lg">Ověřování přihlášení...</p>
           </div>
         </div>
       </Layout>
@@ -38,12 +38,12 @@ export default function ProtectedRoute({ children, adminOnly = false }: Protecte
     return (
       <Layout>
         <div className="container-custom py-16 text-center">
-          <h1 className="text-2xl font-bold mb-4">Доступ запрещен</h1>
+          <h1 className="text-2xl font-bold mb-4">Přístup odepřen</h1>
           <p className="text-muted-foreground mb-6">
-            У вас нет прав для доступа к этой странице.
+            Nemáte oprávnění k přístupu na tuto stránku.
           </p>
           <Button asChild>
-            <Link to="/">Вернуться на главную</Link>
+            <Link to="/">Zpět na hlavní stránku</Link>
           </Button>
         </div>
       </Layout>

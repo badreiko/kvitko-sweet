@@ -25,14 +25,14 @@ export function InfiniteMarquee({
         <div
             className={cn(
                 "flex w-full overflow-hidden [mask-image:linear-gradient(to_right,transparent,white_10%,white_90%,transparent)]",
+                pauseOnHover && "marquee-pause-on-hover",
                 className
             )}
         >
             <div
                 className={cn(
-                    "flex min-w-full shrink-0 gap-6 py-4 px-3",
-                    direction === "left" ? speedClass : `${speedClass} [animation-direction:reverse]`,
-                    pauseOnHover && "hover:[animation-play-state:paused]"
+                    "marquee-track flex min-w-full shrink-0 gap-6 py-4 px-3",
+                    direction === "left" ? speedClass : `${speedClass} [animation-direction:reverse]`
                 )}
             >
                 {items.map((item, i) => (
@@ -45,9 +45,8 @@ export function InfiniteMarquee({
             {/* Дублируем элементы для создания эффекта бесконечности */}
             <div
                 className={cn(
-                    "flex min-w-full shrink-0 gap-6 py-4 px-3",
-                    direction === "left" ? speedClass : `${speedClass} [animation-direction:reverse]`,
-                    pauseOnHover && "hover:[animation-play-state:paused]"
+                    "marquee-track flex min-w-full shrink-0 gap-6 py-4 px-3",
+                    direction === "left" ? speedClass : `${speedClass} [animation-direction:reverse]`
                 )}
                 aria-hidden="true"
             >

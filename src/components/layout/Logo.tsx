@@ -23,7 +23,7 @@ const Logo = ({ className = "", size = "md", showText = true }: LogoProps) => {
       />
       {showText && (
         <div>
-          <h1 className="text-xl font-bold text-foreground">Kvitko Sweet</h1>
+          <span className="text-xl font-bold text-foreground">Kvitko Sweet</span>
           <p className="text-xs text-muted-foreground">Květinové studio</p>
         </div>
       )}

@@ -17,6 +17,7 @@ import {
   countBy,
   filtersToParams,
   matchesFilters,
+  normalizePriceRange,
   priceCeiling,
   productsLabel,
   readFilters,
@@ -77,27 +78,37 @@ export default function Catalog() {
 
   const rawFilters = readFilters(categorySlug, searchParams);
   // Понимаем и slug, и чешское название категории в адресе.
-  const filters = { ...rawFilters, category: resolveCategorySlug(rawFilters.category, categories) };
   const ceiling = priceCeiling(products);
+  const filters = {
+    ...rawFilters,
+    ...normalizePriceRange(rawFilters, loading ? null : ceiling),
+    category: resolveCategorySlug(rawFilters.category, categories),
+  };
+  const displayCeiling = loading ? Math.max(ceiling, filters.priceMax ?? 0, filters.priceMin ?? 0) : ceiling;
   const activeCategory = categories.find(category => category.slug === filters.category);
 
   const visible = useMemo(
     () => sortProducts(products.filter(product => matchesFilters(product, filters, { categories })), filters.sort),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [products, categories, searchParams, categorySlug],
+    [products, categories, searchParams, categorySlug, loading, ceiling],
   );
   const counts = useMemo(
     () => countBy(products, filters, categories),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [products, categories, searchParams, categorySlug],
+    [products, categories, searchParams, categorySlug, loading, ceiling],
   );
 
   /** Меняет фильтры, сохраняя их в адресе. Категория — в пути /catalog/:slug. */
   const update = (patch: Partial<CatalogFilters>) => {
     const next = { ...filters, ...patch };
-    const params = filtersToParams(next);
+    const categoryChanged = patch.category !== undefined && patch.category !== filters.category;
+    const params = filtersToParams(next, {
+      category: !categoryChanged && categorySlug === undefined && searchParams.has('category')
+        ? searchParams.get('category')!
+        : undefined,
+    });
     const query = params.toString();
-    if (patch.category !== undefined && patch.category !== filters.category) {
+    if (categoryChanged) {
       navigate(`/catalog${next.category ? `/${next.category}` : ""}${query ? `?${query}` : ""}`);
     } else {
       setSearchParams(params, { replace: true });
@@ -108,7 +119,7 @@ export default function Catalog() {
   useEffect(() => setSearchDraft(filters.query), [filters.query]);
 
   const priceActive = filters.priceMin !== null || filters.priceMax !== null;
-  const priceLabel = priceActive ? `${filters.priceMin ?? 0}–${filters.priceMax ?? ceiling} Kč` : "Cena";
+  const priceLabel = priceActive ? `${filters.priceMin ?? 0}–${filters.priceMax ?? displayCeiling} Kč` : "Cena";
   const hasFilters = Boolean(filters.category || filters.occasion || filters.query || priceActive || filters.sort !== "featured");
   const occasionLabel = CATALOG_OCCASIONS.find(item => item.key === filters.occasion)?.label;
 
@@ -197,19 +208,22 @@ export default function Catalog() {
                   </SheetHeader>
                   <div className="mt-8 px-1">
                     <Slider
-                      value={[filters.priceMin ?? 0, filters.priceMax ?? ceiling]}
+                      value={[filters.priceMin ?? 0, filters.priceMax ?? displayCeiling]}
                       min={0}
-                      max={ceiling}
+                      max={displayCeiling}
                       step={50}
                       minStepsBetweenThumbs={1}
-                      onValueChange={([min, max]) => update({
-                        priceMin: min > 0 ? min : null,
-                        priceMax: max < ceiling ? max : null,
-                      })}
+                      onValueChange={([min, max]) => {
+                        if (loading) return;
+                        update({
+                          priceMin: min > 0 ? min : null,
+                          priceMax: max < ceiling ? max : null,
+                        });
+                      }}
                     />
                     <div className="mt-4 flex justify-between text-sm">
                       <span>{filters.priceMin ?? 0} Kč</span>
-                      <span>{filters.priceMax ?? ceiling} Kč</span>
+                      <span>{filters.priceMax ?? displayCeiling} Kč</span>
                     </div>
                     {priceActive && (
                       <Button variant="ghost" size="sm" className="mt-6" onClick={() => update({ priceMin: null, priceMax: null })}>

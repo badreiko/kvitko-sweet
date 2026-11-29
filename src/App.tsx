@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -15,22 +16,23 @@ import SmoothScroll from "./components/SmoothScroll";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { StickyMobileCTA } from "./components/StickyMobileCTA";
 import Home from "./pages/Home";
-import Catalog from "@/pages/Catalog";
-import BlogPage from "./pages/Blog";
-import BlogDetail from "./pages/BlogDetail";
-import Contact from "./pages/Contact";
-import ErrorPage from "./pages/ErrorPage";
-import ProductDetail from "./pages/ProductDetail";
-import Cart from "./pages/Cart";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import VerifyEmail from "./pages/VerifyEmail";
-import ResetPassword from "./pages/ResetPassword";
-import Delivery from "./pages/Delivery";
-import Terms from "./pages/Terms";
-import Privacy from "./pages/Privacy";
-import Cookies from "./pages/Cookies";
 import ProtectedRoute from "./components/ProtectedRoute";
+
+const Catalog = lazy(() => import("@/pages/Catalog"));
+const BlogPage = lazy(() => import("./pages/Blog"));
+const BlogDetail = lazy(() => import("./pages/BlogDetail"));
+const Contact = lazy(() => import("./pages/Contact"));
+const ErrorPage = lazy(() => import("./pages/ErrorPage"));
+const ProductDetail = lazy(() => import("./pages/ProductDetail"));
+const Cart = lazy(() => import("./pages/Cart"));
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Delivery = lazy(() => import("./pages/Delivery"));
+const Terms = lazy(() => import("./pages/Terms"));
+const Privacy = lazy(() => import("./pages/Privacy"));
+const Cookies = lazy(() => import("./pages/Cookies"));
 
 // Тяжёлые публичные страницы — lazy.
 const CustomBouquet = lazy(() => import("./pages/CustomBouquet"));
@@ -140,6 +142,7 @@ const router = (
 
 export default function App() {
   return (
+    <MotionConfig reducedMotion="user">
     <QueryClientProvider client={queryClient}>
       <SmoothScroll>
         <AuthProvider>
@@ -156,5 +159,6 @@ export default function App() {
         </AuthProvider>
       </SmoothScroll>
     </QueryClientProvider>
+    </MotionConfig>
   );
 }

@@ -1,5 +1,10 @@
-// netlify/functions/contact-form.js
+// netlify/functions/contact-form.cjs
 const { Resend } = require('resend');
+const {
+  GENERIC_ERROR, escapeHtml, stripCrlf, isValidEmail, getHeader,
+  getClientIp, readJsonBody, isHoneypotTripped,
+} = require('./_lib/formGuard.cjs');
+const { checkRateLimit } = require('./_lib/rateLimit.cjs');
 
 const ALLOWED_ORIGINS = [
   'https://kvitko-sweet.netlify.app',
@@ -8,18 +13,8 @@ const ALLOWED_ORIGINS = [
   'http://localhost:3000'
 ];
 
-function escapeHtml(value) {
-  if (value === null || value === undefined) return '';
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 exports.handler = async function (event) {
-  const origin = event.headers?.origin || event.headers?.Origin || '';
+  const origin = getHeader(event.headers, 'origin');
   const allowOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
 
   const headers = {
@@ -35,23 +30,42 @@ exports.handler = async function (event) {
   }
 
   if (event.httpMethod !== 'POST') {
-    return {
-      statusCode: 405,
-      headers,
-      body: JSON.stringify({ message: 'Метод не разрешен' })
-    };
+    return { statusCode: 405, headers, body: JSON.stringify({ error: 'Metoda není povolena.' }) };
   }
 
   try {
-    const data = JSON.parse(event.body);
-    const { name, email, message } = data;
+    const parsed = readJsonBody(event);
+    if (!parsed.ok) {
+      return { statusCode: parsed.statusCode, headers, body: JSON.stringify({ error: parsed.error }) };
+    }
+    const data = parsed.data;
+    if (isHoneypotTripped(data)) {
+      return { statusCode: 200, headers, body: JSON.stringify({ ok: true }) };
+    }
 
-    if (!name || !email || !message) {
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({ message: 'Pожалуйста, заполните все обязательные поля' })
-      };
+    const errors = {
+      name: 'Zadejte prosím své jméno (nejvýše 100 znaků).',
+      email: 'Zadejte prosím platný e-mail.',
+      phone: 'Zadejte prosím platný telefon (nejvýše 30 znaků).',
+      subject: 'Předmět může mít nejvýše 150 znaků.',
+      message: 'Zpráva je povinná a může mít nejvýše 5000 znaků.',
+    };
+    const values = {};
+    for (const field of Object.keys(errors)) {
+      if (Object.hasOwn(data, field) && typeof data[field] !== 'string') {
+        return { statusCode: 400, headers, body: JSON.stringify({ error: errors[field], field }) };
+      }
+      values[field] = (data[field] || '').trim();
+    }
+    const { name, email, phone, message } = values;
+    const subject = values.subject || 'Obecný dotaz';
+    const invalidField = !name || name.length > 100 ? 'name'
+      : !isValidEmail(email) ? 'email'
+      : phone.length > 30 || !/^[0-9 +()-]*$/.test(phone) ? 'phone'
+      : subject.length > 150 ? 'subject'
+      : !message || message.length > 5000 ? 'message' : null;
+    if (invalidField) {
+      return { statusCode: 400, headers, body: JSON.stringify({ error: errors[invalidField], field: invalidField }) };
     }
 
     const apiKey = process.env.RESEND_API_KEY;
@@ -59,47 +73,59 @@ exports.handler = async function (event) {
 
     if (!apiKey) {
       console.error('RESEND_API_KEY is not configured');
-      return {
-        statusCode: 500,
-        headers,
-        body: JSON.stringify({ message: 'Сервис временно недоступен' })
-      };
+      return { statusCode: 500, headers, body: JSON.stringify({ error: GENERIC_ERROR }) };
     }
 
+    const rate = await checkRateLimit({
+      bucket: 'contact-form',
+      key: getClientIp(event),
+      max: 5,
+      windowMs: 10 * 60 * 1000,
+      fallbackToMemory: true,
+    });
+    if (rate.limited) {
+      return {
+        statusCode: 429,
+        headers: { ...headers, 'Retry-After': String(rate.retryAfterSec) },
+        body: JSON.stringify({ error: 'Příliš mnoho požadavků, zkuste to později.' }),
+      };
+    }
     const resend = new Resend(apiKey);
     const safeName = escapeHtml(name);
     const safeEmail = escapeHtml(email);
     const safeMessage = escapeHtml(message).replace(/\n/g, '<br>');
 
-    await resend.emails.send({
-      from: 'Kvitko Sweet <noreply@kvitko-sweet.netlify.app>',
-      to: adminEmail,
-      replyTo: email,
-      subject: `Nová zpráva z kontaktního formuláře — ${name}`,
+    const result = await resend.emails.send({
+      from: stripCrlf('Kvitko Sweet <noreply@kvitko-sweet.netlify.app>'),
+      to: stripCrlf(adminEmail),
+      replyTo: stripCrlf(email),
+      subject: stripCrlf(`Nová zpráva z kontaktního formuláře — ${name}: ${subject}`),
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2>Nová zpráva z kontaktního formuláře</h2>
           <p><strong>Jméno:</strong> ${safeName}</p>
           <p><strong>E-mail:</strong> ${safeEmail}</p>
+          <p><strong>Telefon:</strong> ${escapeHtml(phone)}</p>
+          <p><strong>Předmět:</strong> ${escapeHtml(subject)}</p>
           <hr>
           <p>${safeMessage}</p>
         </div>
       `
     });
 
+    if (result.error) throw result.error;
+
     return {
       statusCode: 200,
       headers,
-      body: JSON.stringify({
-        message: 'Děkujeme za vaši zprávu! Brzy se vám ozveme.'
-      })
+      body: JSON.stringify({ ok: true })
     };
   } catch (error) {
     console.error('Error processing contact form:', error);
     return {
       statusCode: 500,
       headers,
-      body: JSON.stringify({ message: 'Произошла ошибка при обработке запроса', error: error.toString() })
+      body: JSON.stringify({ error: GENERIC_ERROR })
     };
   }
 };

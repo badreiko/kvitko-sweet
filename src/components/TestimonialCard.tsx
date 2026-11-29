@@ -61,7 +61,7 @@ export function TestimonialCard({ testimonial }: TestimonialCardProps) {
           <div className="flex items-center gap-3 p-2 rounded-xl bg-muted/40 border border-border/30">
             <img
               src={testimonial.productImageUrl}
-              alt={testimonial.productName || "Продукт"}
+              alt={testimonial.productName || "Produkt"}
               className="w-10 h-10 rounded-lg object-cover shrink-0"
               loading="lazy"
             />

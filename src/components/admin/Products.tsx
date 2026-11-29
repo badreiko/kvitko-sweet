@@ -1,3 +1,9 @@
+import { toCsv } from '@/lib/csv';
+import {
+  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter,
+  AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel,
+} from '@/components/ui/alert-dialog';
+
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -45,6 +51,20 @@ import { getAllProducts, deleteProduct } from "@/firebase/services";
 import { Product } from "@/firebase/services/productService";
 import { Category, getAllCategories } from "@/firebase/services/categoryService";
 
+/** Firestore timestamps and legacy date values both occur in existing documents. */
+function productDate(value: unknown): Date | null {
+  try {
+    if (value && typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
+      return productDate(value.toDate());
+    }
+    if (!(value instanceof Date) && typeof value !== 'number' && typeof value !== 'string') return null;
+    const date = value instanceof Date ? value : new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  } catch {
+    return null;
+  }
+}
+
 export default function Products() {
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
@@ -53,6 +73,8 @@ export default function Products() {
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [sortBy, setSortBy] = useState("name-asc");
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
 
   // Загрузка данных
@@ -119,13 +141,15 @@ export default function Products() {
         case "price-desc":
           return b.price - a.price;
         case "newest":
-          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+          return (productDate(b.createdAt)?.getTime() ?? 0) - (productDate(a.createdAt)?.getTime() ?? 0);
         case "oldest":
-          return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+          return (productDate(a.createdAt)?.getTime() ?? 0) - (productDate(b.createdAt)?.getTime() ?? 0);
         default:
           return 0;
       }
     });
+
+  const visibleSelectedIds = filteredProducts.filter(product => selectedProducts.includes(product.id)).map(product => product.id);
 
   // Обработчик выбора товаров
   const toggleSelect = (productId: string) => {
@@ -140,7 +164,7 @@ export default function Products() {
 
   // Выбрать/отменить выбор всех товаров
   const toggleSelectAll = () => {
-    if (selectedProducts.length === filteredProducts.length) {
+    if (visibleSelectedIds.length === filteredProducts.length) {
       setSelectedProducts([]);
     } else {
       setSelectedProducts(filteredProducts.map(product => product.id));
@@ -163,15 +187,20 @@ export default function Products() {
 
   // Массовое удаление товаров
   const handleBulkDelete = async () => {
+    const ids = visibleSelectedIds;
+    if (!ids.length || bulkDeleting) return;
+    setBulkDeleting(true);
     try {
-      // В реальном приложении здесь может быть запрос на подтверждение
-      await Promise.all(selectedProducts.map(id => deleteProduct(id)));
-      setProducts(prev => prev.filter(product => !selectedProducts.includes(product.id)));
-      setSelectedProducts([]);
-      toast.success(`Удалено ${selectedProducts.length} товаров`);
+      await Promise.all(ids.map(id => deleteProduct(id)));
+      setProducts(prev => prev.filter(product => !ids.includes(product.id)));
+      setSelectedProducts(prev => prev.filter(id => !ids.includes(id)));
+      setShowBulkDeleteConfirm(false);
+      toast.success(`Удалено ${ids.length} товаров`);
     } catch (error) {
       console.error("Error bulk deleting products:", error);
       toast.error("Не удалось выполнить массовое удаление");
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
@@ -188,11 +217,11 @@ export default function Products() {
         product.category,
         product.price,
         product.inStock ? "Да" : "Нет",
-        new Date(product.createdAt).toLocaleDateString("ru-RU")
+        productDate(product.createdAt)?.toLocaleDateString("ru-RU") ?? ""
       ]);
       
       // Объединение заголовков и данных
-      const csv = [headers, ...csvData].map(row => row.join(",")).join("\n");
+      const csv = toCsv([headers, ...csvData]);
       
       // Создание и скачивание файла
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -204,6 +233,7 @@ export default function Products() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      URL.revokeObjectURL(url);
       
       toast.success("Экспорт выполнен успешно");
     } catch (error) {
@@ -299,7 +329,7 @@ export default function Products() {
               <Button variant="outline" size="sm" onClick={() => setSelectedProducts([])}>
                 Отменить выбор
               </Button>
-              <Button variant="destructive" size="sm" onClick={handleBulkDelete}>
+              <Button variant="destructive" size="sm" disabled={!visibleSelectedIds.length || bulkDeleting} onClick={() => setShowBulkDeleteConfirm(true)}>
                 Удалить выбранные
               </Button>
             </div>
@@ -313,7 +343,7 @@ export default function Products() {
               <TableRow>
                 <TableHead className="w-12">
                   <Checkbox
-                    checked={filteredProducts.length > 0 && selectedProducts.length === filteredProducts.length}
+                    checked={filteredProducts.length > 0 && visibleSelectedIds.length === filteredProducts.length}
                     onCheckedChange={toggleSelectAll}
                     aria-label="Select all"
                   />
@@ -450,6 +480,24 @@ export default function Products() {
           </Table>
         </div>
         
+        <AlertDialog open={showBulkDeleteConfirm} onOpenChange={setShowBulkDeleteConfirm}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Подтверждение удаления</AlertDialogTitle>
+              <AlertDialogDescription>
+                Удалить выбранные видимые товары ({visibleSelectedIds.length})? Это действие невозможно отменить.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={bulkDeleting}>Отмена</AlertDialogCancel>
+              <AlertDialogAction disabled={bulkDeleting || !visibleSelectedIds.length} onClick={(event) => {
+                event.preventDefault();
+                void handleBulkDelete();
+              }}>Удалить</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
         {/* Export Button */}
         {filteredProducts.length > 0 && (
           <div className="flex justify-end">

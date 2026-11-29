@@ -29,7 +29,7 @@ export default function CookieBanner() {
     if (!isVisible) return null;
 
     return (
-        <div className="fixed bottom-0 left-0 right-0 z-50 p-4 animate-in slide-in-from-bottom-full duration-500 ease-out sm:pb-6 pointer-events-none">
+        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 z-50 p-4 animate-in slide-in-from-bottom-full duration-500 ease-out sm:pb-6 pointer-events-none">
             <div className="container-custom max-w-4xl mx-auto pointer-events-auto">
                 <div className="bg-background/95 backdrop-blur-xl border border-border shadow-2xl rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 overflow-hidden relative">
 
@@ -58,7 +58,7 @@ export default function CookieBanner() {
                             className="rounded-full w-full sm:w-auto"
                             onClick={handleDecline}
                         >
-                            Odmítnout nesouhlasím
+                            Odmítnout
                         </Button>
                         <Button
                             className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground shadow-md w-full sm:w-auto"

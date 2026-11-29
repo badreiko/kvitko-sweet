@@ -6,7 +6,7 @@ import { BarChart, LineChart, PieChart, Eye, MessageSquare, ThumbsUp, Calendar, 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { format } from "date-fns";
-import { ru } from "date-fns/locale";
+import { cs } from "date-fns/locale";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { getBlogStats, getPopularPosts, getViewsStats } from "@/firebase/services/blogAnalyticsService";
@@ -107,7 +107,7 @@ const BlogAnalytics: FC = () => {
         });
       } catch (error) {
         console.error("Error loading analytics data:", error);
-        toast.error("Ошибка при загрузке данных аналитики");
+        toast.error("Nepodařilo se načíst analytiku");
       } finally {
         setLoading(false);
       }
@@ -123,29 +123,29 @@ const BlogAnalytics: FC = () => {
   // Форматирование даты
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
-    return format(date, "d MMM", { locale: ru });
+    return format(date, "d MMM", { locale: cs });
   };
 
   // Создание SVG для графика просмотров
   const createViewsChart = () => {
-    if (!stats.viewsData || stats.viewsData.length === 0) return null;
+    if (!stats.viewsData?.some(d => d.views > 0)) return <p className="text-muted-foreground text-center py-8">Zatím nejsou k dispozici žádné údaje o zobrazeních.</p>;
 
     const viewsData = stats.viewsData;
-    const maxViews = Math.max(...viewsData.map((d: any) => d.views || 0));
+    const maxViews = Math.max(1, ...viewsData.map((d: any) => d.views || 0));
     const width = 600;
     const height = 200;
     const padding = 40;
 
     // Создаем точки для линии
     const points = viewsData.map((d: any, i: number) => {
-      const x = padding + (i * (width - 2 * padding) / (viewsData.length - 1));
+      const x = padding + (i * (width - 2 * padding) / Math.max(1, viewsData.length - 1));
       const y = height - padding - ((d.views / maxViews) * (height - 2 * padding));
       return `${x},${y}`;
     }).join(" ");
 
     // Создаем метки оси X (даты)
     const xLabels = viewsData.filter((_: any, i: number) => i % 5 === 0).map((d: any, i: number) => {
-      const x = padding + (i * 5 * (width - 2 * padding) / (viewsData.length - 1));
+      const x = padding + (i * 5 * (width - 2 * padding) / Math.max(1, viewsData.length - 1));
       return (
         <text
           key={`x-${i}`}
@@ -200,7 +200,7 @@ const BlogAnalytics: FC = () => {
 
         {/* Точки на графике */}
         {viewsData.map((d: any, i: number) => {
-          const x = padding + (i * (width - 2 * padding) / (viewsData.length - 1));
+          const x = padding + (i * (width - 2 * padding) / Math.max(1, viewsData.length - 1));
           const y = height - padding - ((d.views / maxViews) * (height - 2 * padding));
           return (
             <circle
@@ -222,18 +222,18 @@ const BlogAnalytics: FC = () => {
 
   // Создание SVG для графика комментариев
   const createCommentsChart = () => {
-    if (!stats.commentsData || stats.commentsData.length === 0) return null;
+    if (!stats.commentsData?.some(d => d.comments > 0)) return <p className="text-muted-foreground text-center py-8">Zatím nejsou k dispozici žádné údaje o komentářích.</p>;
 
     const commentsData = stats.commentsData;
-    const maxComments = Math.max(...commentsData.map((d: any) => d.comments || 0));
+    const maxComments = Math.max(1, ...commentsData.map((d: any) => d.comments || 0));
     const width = 600;
     const height = 200;
     const padding = 40;
-    const barWidth = ((width - 2 * padding) / commentsData.length) - 2;
+    const barWidth = ((width - 2 * padding) / Math.max(1, commentsData.length)) - 2;
 
     // Создаем столбцы
     const bars = commentsData.map((d: any, i: number) => {
-      const x = padding + (i * ((width - 2 * padding) / commentsData.length));
+      const x = padding + (i * ((width - 2 * padding) / Math.max(1, commentsData.length)));
       const barHeight = (d.comments / maxComments) * (height - 2 * padding);
       const y = height - padding - barHeight;
       return (
@@ -252,7 +252,7 @@ const BlogAnalytics: FC = () => {
 
     // Создаем метки оси X (даты)
     const xLabels = commentsData.filter((_: any, i: number) => i % 5 === 0).map((d: any, i: number) => {
-      const x = padding + (i * 5 * (width - 2 * padding) / commentsData.length) + barWidth / 2;
+      const x = padding + (i * 5 * (width - 2 * padding) / Math.max(1, commentsData.length)) + barWidth / 2;
       return (
         <text
           key={`x-${i}`}
@@ -311,9 +311,9 @@ const BlogAnalytics: FC = () => {
     <AdminLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Аналитика блога</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Analytika blogu</h1>
           <p className="text-muted-foreground mt-2">
-            Статистика и аналитика по блогу и активности пользователей
+            Statistiky blogu a aktivity uživatelů
           </p>
         </div>
 
@@ -322,10 +322,10 @@ const BlogAnalytics: FC = () => {
         <div className="flex justify-end">
           <Tabs defaultValue="30days" value={period} onValueChange={setPeriod}>
             <TabsList>
-              <TabsTrigger value="7days">7 дней</TabsTrigger>
-              <TabsTrigger value="30days">30 дней</TabsTrigger>
-              <TabsTrigger value="90days">90 дней</TabsTrigger>
-              <TabsTrigger value="year">Год</TabsTrigger>
+              <TabsTrigger value="7days">7 dní</TabsTrigger>
+              <TabsTrigger value="30days">30 dní</TabsTrigger>
+              <TabsTrigger value="90days">90 dní</TabsTrigger>
+              <TabsTrigger value="year">Rok</TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
@@ -333,34 +333,34 @@ const BlogAnalytics: FC = () => {
         {/* Карточки с основными метриками */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <StatsCard
-            title="Всего просмотров"
+            title="Celkem zobrazení"
             value={loading ? "..." : stats.totalViews.toLocaleString()}
-            description="по сравнению с прошлым периодом"
+            description="oproti předchozímu období"
             icon={Eye}
             trend="up"
             percentage={12}
           />
 
           <StatsCard
-            title="Просмотров в день"
+            title="Zobrazení za den"
             value={loading ? "..." : avgDailyViews.toLocaleString()}
-            description="В среднем за выбранный период"
+            description="Průměr za vybrané období"
             icon={Calendar}
           />
 
           <StatsCard
-            title="Всего комментариев"
+            title="Celkem komentářů"
             value={loading ? "..." : stats.totalComments.toLocaleString()}
-            description="по сравнению с прошлым периодом"
+            description="oproti předchozímu období"
             icon={MessageSquare}
             trend="up"
             percentage={8}
           />
 
           <StatsCard
-            title="Комментариев в день"
+            title="Komentářů za den"
             value={loading ? "..." : avgDailyComments.toLocaleString()}
-            description="В среднем за выбранный период"
+            description="Průměr za vybrané období"
             icon={Calendar}
           />
         </div>
@@ -371,8 +371,8 @@ const BlogAnalytics: FC = () => {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle>Просмотры</CardTitle>
-                  <CardDescription>Количество просмотров по дням</CardDescription>
+                  <CardTitle>Zobrazení</CardTitle>
+                  <CardDescription>Počet zobrazení podle dnů</CardDescription>
                 </div>
                 <LineChart className="h-4 w-4 text-muted-foreground" />
               </div>
@@ -392,8 +392,8 @@ const BlogAnalytics: FC = () => {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle>Комментарии</CardTitle>
-                  <CardDescription>Количество комментариев по дням</CardDescription>
+                  <CardTitle>Komentáře</CardTitle>
+                  <CardDescription>Počet komentářů podle dnů</CardDescription>
                 </div>
                 <BarChart className="h-4 w-4 text-muted-foreground" />
               </div>
@@ -414,11 +414,11 @@ const BlogAnalytics: FC = () => {
         <Card>
           <CardHeader className="flex justify-between items-start">
             <div>
-              <CardTitle>Популярные посты</CardTitle>
-              <CardDescription>Посты с наибольшим количеством просмотров</CardDescription>
+              <CardTitle>Oblíbené články</CardTitle>
+              <CardDescription>Články s nejvyšším počtem zobrazení</CardDescription>
             </div>
             <Button variant="outline" size="sm" asChild>
-              <Link to="/admin/blog/posts">Все посты</Link>
+              <Link to="/admin/blog/posts">Všechny články</Link>
             </Button>
           </CardHeader>
           <CardContent>
@@ -428,8 +428,9 @@ const BlogAnalytics: FC = () => {
               </div>
             ) : (
               <div className="space-y-6">
+                {stats.popularPosts.length === 0 && <p className="text-muted-foreground">Zatím nejsou k dispozici žádné články.</p>}
                 {stats.popularPosts.map((post: any, index: number) => (
-                  <div key={post.id} className="flex items-start justify-between">
+                  <div key={post.postId} className="flex items-start justify-between">
                     <div className="flex items-start space-x-4">
                       <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium">
                         {index + 1}
@@ -453,7 +454,7 @@ const BlogAnalytics: FC = () => {
                       </div>
                     </div>
                     <Button variant="ghost" size="sm" asChild>
-                      <Link to={`/admin/blog/posts?editId=${post.id}`}>Просмотр</Link>
+                      <Link to={`/admin/blog/posts?editId=${post.postId}`}>Zobrazit</Link>
                     </Button>
                   </div>
                 ))}
@@ -466,11 +467,11 @@ const BlogAnalytics: FC = () => {
         <Card>
           <CardHeader className="flex justify-between items-start">
             <div>
-              <CardTitle>Статистика по дням</CardTitle>
-              <CardDescription>Распределение просмотров и комментариев</CardDescription>
+              <CardTitle>Statistiky podle dnů</CardTitle>
+              <CardDescription>Přehled zobrazení a komentářů</CardDescription>
             </div>
             <Button variant="outline" size="sm" asChild>
-              <Link to="/admin/blog/tags">Управление тегами</Link>
+              <Link to="/admin/blog/tags">Správa štítků</Link>
             </Button>
           </CardHeader>
           <CardContent>
@@ -486,11 +487,11 @@ const BlogAnalytics: FC = () => {
                       <div key={category.date} className="flex items-center justify-between">
                         <div>
                           <h3 className="font-medium">{category.date}</h3>
-                          <p className="text-sm text-muted-foreground">{category.comments || 0} комментариев</p>
+                          <p className="text-sm text-muted-foreground">{category.comments || 0} komentářů</p>
                         </div>
                         <div className="text-right">
                           <p className="font-medium">{(category.views || 0).toLocaleString()}</p>
-                          <p className="text-sm text-muted-foreground">просмотров</p>
+                          <p className="text-sm text-muted-foreground">zobrazení</p>
                         </div>
                       </div>
                     ))}
@@ -501,7 +502,7 @@ const BlogAnalytics: FC = () => {
                     <PieChart className="w-full h-full text-muted-foreground" />
                     <div className="absolute inset-0 flex items-center justify-center flex-col">
                       <p className="text-2xl font-bold">{stats.totalViews.toLocaleString()}</p>
-                      <p className="text-sm text-muted-foreground">Всего просмотров</p>
+                      <p className="text-sm text-muted-foreground">Celkem zobrazení</p>
                     </div>
                   </div>
                 </div>
@@ -514,26 +515,26 @@ const BlogAnalytics: FC = () => {
       {/* Быстрые действия */}
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Быстрые действия</CardTitle>
+          <CardTitle>Rychlé akce</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Button asChild className="h-auto py-4 flex flex-col">
               <Link to="/admin/blog/posts">
                 <FileText className="h-8 w-8 mb-2" />
-                <span>Все посты</span>
+                <span>Všechny články</span>
               </Link>
             </Button>
             <Button asChild variant="secondary" className="h-auto py-4 flex flex-col">
               <Link to="/admin/blog/posts?openNew=true">
                 <FileText className="h-8 w-8 mb-2" />
-                <span>Создать новый пост</span>
+                <span>Vytvořit článek</span>
               </Link>
             </Button>
             <Button asChild variant="outline" className="h-auto py-4 flex flex-col">
               <Link to="/admin/blog/comments">
                 <MessageSquare className="h-8 w-8 mb-2" />
-                <span>Управление комментариями</span>
+                <span>Správa komentářů</span>
               </Link>
             </Button>
           </div>

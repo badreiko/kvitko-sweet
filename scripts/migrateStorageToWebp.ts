@@ -30,6 +30,7 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import sharp from 'sharp';
+import { readFileSync } from 'node:fs';
 
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'kvitko-sweet-d226a';
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET || 'kvitko-sweet-d226a.firebasestorage.app';
@@ -56,7 +57,7 @@ function bootstrap() {
     );
   }
   initializeApp({
-    credential: cert(require(sa)),
+    credential: cert(JSON.parse(readFileSync(sa, 'utf8'))),
     projectId: PROJECT_ID,
     storageBucket: BUCKET,
   });

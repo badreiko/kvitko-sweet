@@ -124,8 +124,15 @@ const Orders: FC = () => {
     // Фильтр по поиску
     if (searchTerm) {
       const searchLower = searchTerm.toLowerCase();
-      if (!order.id.toLowerCase().includes(searchLower) &&
-        !order.userId?.toLowerCase().includes(searchLower)) {
+      const customer = order.customerInfo;
+      const firstName = customer?.firstName || '';
+      const lastName = customer?.lastName || '';
+      const searchableValues = [
+        order.orderNumber, order.id, order.userId,
+        `${firstName} ${lastName}`, `${lastName} ${firstName}`,
+        customer?.email, customer?.phone
+      ];
+      if (!searchableValues.some(value => (value || '').toLowerCase().includes(searchLower))) {
         return false;
       }
     }
@@ -199,6 +206,7 @@ const Orders: FC = () => {
                 <DropdownMenuItem onClick={() => setFilterStatus("all")}>Все заказы</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setFilterStatus("pending")}>Ожидают</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setFilterStatus("processing")}>В обработке</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setFilterStatus("ready")}>Готовы к выдаче</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setFilterStatus("shipped")}>Отправлены</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setFilterStatus("delivered")}>Доставлены</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setFilterStatus("cancelled")}>Отменены</DropdownMenuItem>

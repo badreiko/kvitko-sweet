@@ -60,8 +60,9 @@ export function StickyMobileCTA() {
         visible ? "translate-y-0" : "translate-y-full"
       }`}
       aria-hidden={!visible}
+      {...(!visible ? { inert: "" } as React.HTMLAttributes<HTMLDivElement> & { inert: string } : {})}
     >
-      <div className="bg-background/95 backdrop-blur-xl border-t border-border shadow-[0_-8px_30px_rgba(0,0,0,0.08)] px-4 py-3 pb-safe">
+      <div className="bg-background/95 backdrop-blur-xl border-t border-border shadow-[0_-8px_30px_rgba(0,0,0,0.08)] px-4 py-3 pb-[env(safe-area-inset-bottom)]">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-xs text-muted-foreground flex-1 min-w-0">
             <div className="w-2 h-2 rounded-full bg-primary animate-pulse shrink-0" />
@@ -75,7 +76,7 @@ export function StickyMobileCTA() {
             size="sm"
             className="rounded-full shadow-md shrink-0 h-10 px-5 font-semibold"
           >
-            <Link to="/catalog" className="inline-flex items-center gap-1">
+            <Link tabIndex={visible ? 0 : -1} to="/catalog" className="inline-flex items-center gap-1">
               Katalog
               <ArrowRight className="h-4 w-4" />
             </Link>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeStems, encodeStems, fanLayout, flowerHex, makeStem, randomBouquet, seasonalBouquet, type AtelierFlower } from './bouquetAtelier';
+import { capStems, decodeStems, encodeStems, fanLayout, flowerHex, makeStem, randomBouquet, seasonalBouquet, type AtelierFlower } from './bouquetAtelier';
 
 const flower = (id: string, color: string, colorHex?: string): AtelierFlower => ({ id, name: id, price: 50, imageUrl: `${id}.webp`, color, colorHex });
 
@@ -14,8 +14,31 @@ const flowers = [
 
 describe('bouquet atelier', () => {
   it('falls back to colour names when hex is missing', () => {
-    expect(flowerHex({ color: 'Oranžová' })).toBe('#F28C28');
+    expect(flowerHex({ color: 'Oranžová' })).toBe('#F39C4A');
     expect(flowerHex({ color: 'neznámá' })).toBeNull();
+  });
+
+  it('resolves shared palette colours and prefers valid explicit hex', () => {
+    expect(flowerHex({ color: 'Modrá' })).toBe('#4F7FD8');
+    expect(flowerHex({ color: 'Bordó' })).toBe('#7B1F3A');
+    expect(flowerHex({ color: 'Vícebarevná' })).toBeNull();
+    expect(flowerHex({ color: 'Modrá', colorHex: '#123456' })).toBe('#123456');
+    expect(flowerHex({ color: 'Modrá', colorHex: 'invalid' })).toBe('#4F7FD8');
+  });
+
+  it('caps stock and total stems, preserving order and untracked stock', () => {
+    const stock = [
+      { ...flower('rose', 'Růžová'), stockQuantity: 1 },
+      { ...flower('lily', 'Bílá'), stockQuantity: 0 },
+      flower('peony', 'Růžová'),
+    ];
+    const stems = ['rose', 'rose', 'lily', 'lily', 'peony', 'peony', 'missing'].map(makeStem);
+    expect(capStems(stems, stock, 4)).toEqual([stems[0], stems[2], stems[3], stems[4]]);
+    expect(capStems(stems, stock, 15)).toEqual([stems[0], ...stems.slice(2, 6)]);
+    expect(capStems(stems, stock, 0)).toEqual([]);
+    expect(capStems([], stock, 15)).toEqual([]);
+    expect(capStems(seasonalBouquet(stock, 'spring'), stock, 15).filter(stem => stem.flowerId === 'rose')).toHaveLength(1);
+    expect(capStems(randomBouquet(stock, () => 0.5), stock, 3).length).toBeLessThanOrEqual(3);
   });
 
   it('builds a seasonal bouquet from theme colours', () => {

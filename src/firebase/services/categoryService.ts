@@ -1,5 +1,6 @@
 // src/firebase/services/categoryService.ts
 import {
+  FieldValue,
   collection,
   doc,
   getDocs,
@@ -13,12 +14,14 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../config';
-import { compressCategoryImage, formatFileSize, ImageOrientation } from '@/utils/imageCompression';
+import { compressCategoryImage, formatFileSize, ImageOrientation, validateImageFile } from '@/utils/imageCompression';
 
 // Константы для коллекций
 const CATEGORIES_COLLECTION = 'categories';
 
 // Интерфейс для категории
+export type CategoryUpdate = { [K in keyof Category]?: Category[K] | FieldValue };
+
 export interface Category {
   id: string;
   name: string;
@@ -121,6 +124,10 @@ export const addCategory = async (
   onProgress?: (progress: number) => void
 ): Promise<string> => {
   try {
+    if (imageFile) {
+      const error = validateImageFile(imageFile);
+      if (error) throw new Error(error);
+    }
     // Создаем категорию без изображения
     const docRef = await addDoc(collection(db, CATEGORIES_COLLECTION), {
       ...category,
@@ -157,24 +164,19 @@ export const addCategory = async (
 // Обновление категории (для админа)
 export const updateCategory = async (
   categoryId: string,
-  categoryData: Partial<Category>,
+  categoryData: CategoryUpdate,
   imageFile?: File,
   onProgress?: (progress: number) => void
 ): Promise<void> => {
   try {
+    const previous = imageFile ? await getCategoryById(categoryId) : null;
+    let uploadedUrl: string | undefined;
+
     const categoryRef = doc(db, CATEGORIES_COLLECTION, categoryId);
 
     // Если есть новый файл изображения, сжимаем и загружаем его
     if (imageFile) {
       console.log(`[CategoryService] Сжатие нового изображения: ${formatFileSize(imageFile.size)}`);
-
-      // Удаляем старое изображение, если оно существует
-      try {
-        const oldImageRef = ref(storage, `categories/${categoryId}.webp`);
-        await deleteObject(oldImageRef);
-      } catch {
-        console.log('[CategoryService] Нет старого изображения для удаления');
-      }
 
       // Сжимаем изображение
       const compressedResult = await compressCategoryImage(imageFile, onProgress);
@@ -187,6 +189,7 @@ export const updateCategory = async (
       const imageUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
 
       // Добавляем URL изображения и метаданные ориентации в обновляемые данные
+      uploadedUrl = imageUrl;
       categoryData.imageUrl = imageUrl;
       categoryData.imageOrientation = compressedResult.orientation;
       categoryData.imageAspectRatio = compressedResult.aspectRatio;
@@ -194,6 +197,16 @@ export const updateCategory = async (
 
     // Обновляем категорию
     await updateDoc(categoryRef, categoryData);
+    if (uploadedUrl && previous?.imageUrl) {
+      try {
+        const oldImageRef = ref(storage, previous.imageUrl);
+        const newImageRef = ref(storage, uploadedUrl);
+        // A deterministic path may have been overwritten: never delete the new image.
+        if (oldImageRef.fullPath !== newImageRef.fullPath) await deleteObject(oldImageRef);
+      } catch (error) {
+        console.warn('Old image cleanup failed:', error);
+      }
+    }
   } catch (error) {
     console.error('Error updating category: ', error);
     throw error;

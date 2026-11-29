@@ -39,7 +39,7 @@ export default function Terms() {
                     <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">5. Odstoupení od smlouvy a Reklamace</h2>
                     <p>
                         <strong>Vyloučení práva na odstoupení do 14 dnů:</strong> V souladu s § 1837 písm. c) a d) občanského zákoníku zákazník <strong>nemůže</strong> odstoupit od smlouvy na dodávku zboží, které podléhá rychlé zkáze (řezané květiny a kytice) a u zboží, které bylo upraveno podle osobního přání zákazníka.<br /><br />
-                        <strong>Reklamace (Práva z vadného plnění):</strong> Vzhledem k povaze zboží (kazící se zboží) doporučujeme případné vady (uvádání květin, mechanické poškození z dopravy) reklamovat bez zbytečného odkladu. Pro úspěšné vyřízení reklamace prosím pošlete fotografii kytice ihned při převzetí nebo nejpozději do 24 hodin od doručení.
+                        <strong>Reklamace (Práva z vadného plnění):</strong> Vzhledem k povaze zboží (kazící se zboží) doporučujeme případné vady (vadnutí květin, mechanické poškození z dopravy) reklamovat bez zbytečného odkladu. Pro úspěšné vyřízení reklamace prosím pošlete fotografii kytice ihned při převzetí nebo nejpozději do 24 hodin od doručení.
                     </p>
 
                     <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">6. Doručování</h2>

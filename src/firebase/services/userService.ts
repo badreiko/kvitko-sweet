@@ -27,7 +27,19 @@ export interface User {
     lastLogin?: Date;
     status: 'active' | 'blocked';
     phone?: string;
+    phoneNumber?: string;
     address?: string;
+}
+
+// Keep the exported legacy string address compatible with existing consumers.
+function formatAddress(address: unknown): string | undefined {
+    if (typeof address === 'string') return address;
+    if (!address || typeof address !== 'object') return undefined;
+    const fields = address as Record<string, unknown>;
+    return ['street', 'city', 'postalCode', 'country']
+        .map(key => fields[key])
+        .filter((value): value is string => typeof value === 'string' && value.length > 0)
+        .join(', ');
 }
 
 // Статистика пользователей
@@ -54,15 +66,16 @@ export const getAllUsers = async (): Promise<User[]> => {
             const data = doc.data();
             return {
                 id: doc.id,
-                displayName: data.displayName || data.email?.split('@')[0] || 'Пользователь',
+                displayName: data.displayName || data.email?.split('@')[0] || 'Uživatel',
                 email: data.email || '',
                 photoURL: data.photoURL,
                 isAdmin: data.isAdmin || false,
                 createdAt: data.createdAt?.toDate() || new Date(),
                 lastLogin: data.lastLogin?.toDate(),
                 status: data.status || 'active',
-                phone: data.phone,
-                address: data.address
+                phone: data.phoneNumber ?? data.phone,
+                phoneNumber: data.phoneNumber ?? data.phone,
+                address: formatAddress(data.address)
             } as User;
         });
     } catch (error) {
@@ -83,15 +96,16 @@ export const getUserById = async (id: string): Promise<User | null> => {
             const data = docSnap.data();
             return {
                 id: docSnap.id,
-                displayName: data.displayName || data.email?.split('@')[0] || 'Пользователь',
+                displayName: data.displayName || data.email?.split('@')[0] || 'Uživatel',
                 email: data.email || '',
                 photoURL: data.photoURL,
                 isAdmin: data.isAdmin || false,
                 createdAt: data.createdAt?.toDate() || new Date(),
                 lastLogin: data.lastLogin?.toDate(),
                 status: data.status || 'active',
-                phone: data.phone,
-                address: data.address
+                phone: data.phoneNumber ?? data.phone,
+                phoneNumber: data.phoneNumber ?? data.phone,
+                address: formatAddress(data.address)
             } as User;
         }
 
@@ -190,15 +204,16 @@ export const getActiveUsers = async (): Promise<User[]> => {
             const data = doc.data();
             return {
                 id: doc.id,
-                displayName: data.displayName || data.email?.split('@')[0] || 'Пользователь',
+                displayName: data.displayName || data.email?.split('@')[0] || 'Uživatel',
                 email: data.email || '',
                 photoURL: data.photoURL,
                 isAdmin: data.isAdmin || false,
                 createdAt: data.createdAt?.toDate() || new Date(),
                 lastLogin: data.lastLogin?.toDate(),
                 status: 'active' as const,
-                phone: data.phone,
-                address: data.address
+                phone: data.phoneNumber ?? data.phone,
+                phoneNumber: data.phoneNumber ?? data.phone,
+                address: formatAddress(data.address)
             } as User;
         });
     } catch (error) {

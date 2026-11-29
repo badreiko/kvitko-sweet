@@ -1,20 +1,58 @@
 import { useState, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Search, Loader2 } from "lucide-react";
 import Layout from "@/components/layout/Layout";
 import { format } from "date-fns";
-import { ru } from "date-fns/locale";
+import { cs } from "date-fns/locale";
 import { BlogPostCard } from "@/components/BlogPostCard";
 import { getAllBlogTags } from "@/firebase/services/blogService";
 import { useBlogPosts } from "@/hooks/useBlogPosts";
 import { motion, useScroll, useTransform } from "framer-motion";
 
+const formatPostDate = (date: Date | null | undefined) =>
+  date && Number.isFinite(date.getTime()) ? format(date, "dd.MM.yyyy", { locale: cs }) : "—";
+
 export default function Blog() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [allTags, setAllTags] = useState<string[]>([]);
+  const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [companyFax, setCompanyFax] = useState("");
+  const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
+
+  const handleNewsletterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newsletterSubmitting) return;
+    const email = newsletterEmail.trim();
+    if (!email || !email.includes("@")) {
+      toast.error("Zadejte platný e-mail.");
+      return;
+    }
+    setNewsletterSubmitting(true);
+    try {
+      const res = await fetch("/.netlify/functions/newsletter-signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, company_fax: companyFax }),
+      });
+      const data: { error?: string } = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(typeof data?.error === "string" ? data.error : "Nepodařilo se přihlásit k odběru. Zkuste to prosím znovu.");
+        return;
+      }
+      toast.success("Zkontrolujte svůj e-mail a potvrďte odběr.");
+      setNewsletterEmail("");
+      setCompanyFax("");
+    } catch (err) {
+      console.error("Newsletter signup failed:", err);
+      toast.error("Nepodařilo se přihlásit k odběru. Zkuste to prosím znovu.");
+    } finally {
+      setNewsletterSubmitting(false);
+    }
+  };
 
   const { posts, loading } = useBlogPosts({
     publishedOnly: true,
@@ -67,7 +105,7 @@ export default function Blog() {
             transition={{ duration: 0.8, ease: "easeOut" }}
           >
             <h1 className="text-5xl sm:text-7xl lg:text-[6rem] font-serif font-bold tracking-tighter mb-6 leading-none">
-              The Floral <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent italic font-light pr-4">Journal</span>
+              Květinový <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent italic font-light pr-4">deník</span>
             </h1>
           </motion.div>
 
@@ -190,14 +228,17 @@ export default function Blog() {
                     <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
                     <h3 className="font-serif text-2xl font-bold mb-3 relative z-10">Květinový klub</h3>
                     <p className="text-muted-foreground text-sm mb-6 relative z-10">
-                      Přihlaste se k odběru našeho newsletteru a získejte 10% slevu na první nákup plus týdenní dávku inspirace.
+                      Přihlaste se k odběru našeho newsletteru a získejte týdenní dávku květinové inspirace.
                     </p>
-                    <div className="space-y-3 relative z-10">
-                      <Input placeholder="vas@email.cz" type="email" className="bg-background/80 border-border/50 rounded-xl" />
-                      <Button className="w-full rounded-xl shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all group-hover:-translate-y-0.5">
-                        Chci do klubu
+                    <form onSubmit={handleNewsletterSubmit} className="space-y-3 relative z-10">
+                      <div aria-hidden="true" className="absolute left-[-9999px] h-0 w-0 overflow-hidden opacity-0">
+                        <input name="company_fax" value={companyFax} onChange={(e) => setCompanyFax(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" />
+                      </div>
+                      <Input placeholder="vas@email.cz" type="email" required maxLength={254} value={newsletterEmail} onChange={(e) => setNewsletterEmail(e.target.value)} disabled={newsletterSubmitting} className="bg-background/80 border-border/50 rounded-xl" />
+                      <Button type="submit" disabled={newsletterSubmitting} className="w-full rounded-xl shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all group-hover:-translate-y-0.5">
+                        {newsletterSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Chci do klubu"}
                       </Button>
-                    </div>
+                    </form>
                   </div>
 
                   {/* Popular Posts */}
@@ -216,7 +257,7 @@ export default function Blog() {
                               {post.title}
                             </h4>
                             <p className="text-xs text-muted-foreground">
-                              {post.publishedAt ? format(post.publishedAt, "dd.MM.yyyy", { locale: ru }) : format(post.createdAt, "dd.MM.yyyy", { locale: ru })}
+                              {formatPostDate(post.publishedAt ?? post.createdAt)}
                             </p>
                           </div>
                         </Link>

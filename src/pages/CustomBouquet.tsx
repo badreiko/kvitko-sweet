@@ -144,7 +144,7 @@ export default function CustomBouquet() {
     let total = 0;
     selectedFlowers.forEach(selected => {
       const flower = bouquetElements.find(f => f.id === selected.id && f.itemType === ItemType.FLOWER);
-      if (flower) total += flower.price * selected.quantity;
+      if (flower) total += flower.price * Math.min(selected.quantity, maxQuantity(flower));
       else {
         const staticFlower = flowers.find(f => f.id === selected.id);
         if (staticFlower) total += staticFlower.price * selected.quantity;
@@ -173,33 +173,21 @@ export default function CustomBouquet() {
   };
 
   const handleFlowerChange = (flowerId: string, quantity: number) => {
-    if (quantity <= 0) {
-      setSelectedFlowers(prev => prev.filter(f => f.id !== flowerId));
-    } else {
-      const existingIndex = selectedFlowers.findIndex(f => f.id === flowerId);
-      if (existingIndex >= 0) {
-        const updated = [...selectedFlowers];
-        updated[existingIndex].quantity = quantity;
-        setSelectedFlowers(updated);
-      } else {
-        setSelectedFlowers(prev => [...prev, { id: flowerId, quantity }]);
-      }
-    }
+    setSelectedFlowers(prev => {
+      if (quantity <= 0) return prev.filter(f => f.id !== flowerId);
+      return prev.some(f => f.id === flowerId)
+        ? prev.map(f => f.id === flowerId ? { ...f, quantity } : f)
+        : [...prev, { id: flowerId, quantity }];
+    });
   };
 
   const handleAdditionalItemChange = (itemId: string, quantity: number) => {
-    if (quantity <= 0) {
-      setSelectedAdditionalItems(prev => prev.filter(i => i.id !== itemId));
-    } else {
-      const existingIndex = selectedAdditionalItems.findIndex(i => i.id === itemId);
-      if (existingIndex >= 0) {
-        const updated = [...selectedAdditionalItems];
-        updated[existingIndex].quantity = quantity;
-        setSelectedAdditionalItems(updated);
-      } else {
-        setSelectedAdditionalItems(prev => [...prev, { id: itemId, quantity }]);
-      }
-    }
+    setSelectedAdditionalItems(prev => {
+      if (quantity <= 0) return prev.filter(i => i.id !== itemId);
+      return prev.some(i => i.id === itemId)
+        ? prev.map(i => i.id === itemId ? { ...i, quantity } : i)
+        : [...prev, { id: itemId, quantity }];
+    });
   };
 
   const getFlowerQuantity = (flowerId: string) => {
@@ -229,7 +217,7 @@ export default function CustomBouquet() {
   // Helper for Summary Preview
   const getItemDetails = (id: string, type: ItemType) => {
     const fromDb = bouquetElements.find(el => el.id === id && el.itemType === type);
-    if (fromDb) return { name: getDisplayName(fromDb.name), price: fromDb.price, img: fromDb.imageUrl || `https://via.placeholder.com/150` };
+    if (fromDb) return { name: getDisplayName(fromDb.name), price: fromDb.price, img: fromDb.imageUrl || customBouquetFallback };
 
     let fallbackArr: any[] = [];
     if (type === ItemType.FLOWER) fallbackArr = flowers;
@@ -239,6 +227,98 @@ export default function CustomBouquet() {
     const fallback = fallbackArr.find(el => el.id === id);
     if (fallback) return { name: fallback.name, price: fallback.price, img: fallback.imageUrl };
     return null;
+  };
+
+  const handleAddToCart = async () => {
+    if (!isStepComplete(1)) {
+      toast.error('Nejprve vyberte květiny do kytice');
+      return;
+    }
+    if (!isStepComplete(2)) {
+      setStep(2);
+      toast.info('Nejprve vyberte balení kytice');
+      return;
+    }
+
+    // crypto.randomUUID() гарантирует уникальность даже при
+    // одновременных добавлениях. Раньше Date.now() мог
+    // совпасть между двумя букетами в одну миллисекунду,
+    // и cart схлопывал их в одну позицию по id.
+    let bouquetId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? `bouquet-${crypto.randomUUID()}`
+      : `bouquet-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+    const bouquetFlowers = selectedFlowers.map(s => {
+      const d = getItemDetails(s.id, ItemType.FLOWER);
+      return { id: s.id, name: d?.name || '', price: d?.price || 0, quantity: Math.min(s.quantity, maxQuantity(bouquetElements.find(f => f.id === s.id && f.itemType === ItemType.FLOWER))), imageUrl: d?.img || '', itemType: ItemType.FLOWER };
+    });
+
+    let bouquetWrapping = null;
+    if (selectedWrapping) {
+      const d = getItemDetails(selectedWrapping, ItemType.WRAPPING);
+      bouquetWrapping = { id: selectedWrapping, name: d?.name || '', price: d?.price || 0, imageUrl: d?.img || '', itemType: ItemType.WRAPPING };
+    }
+
+    const bouquetAdditions = selectedAdditionalItems.map(s => {
+      const d = getItemDetails(s.id, ItemType.ADDITION);
+      return { id: s.id, name: d?.name || '', price: d?.price || 0, quantity: s.quantity, imageUrl: d?.img || '', itemType: ItemType.ADDITION };
+    });
+
+    // Fallback chain: первая загруженная картинка цветка →
+    // первая упаковка → дефолтная SVG букета. Не отдаём
+    // пустую строку — это даёт <img src=""> и второй HTTP
+    // запрос за «текущей страницей» в большинстве браузеров.
+    const bouquetImageUrl =
+      bouquetFlowers.find(f => f.imageUrl)?.imageUrl ||
+      bouquetWrapping?.imageUrl ||
+      customBouquetFallback;
+    const totalPrice = calculateTotal();
+
+    const proceedAddToCart = async (shouldSaveToDb: boolean) => {
+      try {
+        // Create custom bouquet in DB if user wants to save it
+        if (shouldSaveToDb && user) {
+          const dbId = await createCustomBouquet({
+            userId: user.id,
+            flowers: bouquetFlowers.map(f => ({ id: f.id, name: f.name, quantity: f.quantity, price: f.price })),
+            wrapping: bouquetWrapping ? { id: bouquetWrapping.id, name: bouquetWrapping.name, price: bouquetWrapping.price } : undefined,
+            additionalItems: bouquetAdditions.map(a => ({ id: a.id, name: a.name, quantity: a.quantity, price: a.price })),
+            message: message,
+            totalPrice: totalPrice,
+            status: 'submitted'
+          });
+          bouquetId = dbId;
+        }
+
+        await addToCart({
+          id: bouquetId,
+          name: 'Vlastní kytice',
+          price: totalPrice,
+          imageUrl: bouquetImageUrl,
+          isCustomBouquet: true,
+          customBouquetData: {
+            flowers: bouquetFlowers.map(f => ({ id: f.id, name: f.name, quantity: f.quantity, price: f.price })),
+            wrapping: bouquetWrapping ? { id: bouquetWrapping.id, name: bouquetWrapping.name, price: bouquetWrapping.price } : undefined,
+            additionalItems: bouquetAdditions.map(a => ({ id: a.id, name: a.name, quantity: a.quantity, price: a.price })),
+            message: message
+          }
+        });
+
+        toast.success('Kytice uložena do košíku!', {
+          description: `Celková cena: ${totalPrice} Kč`,
+          icon: <img src={contactSuccessIcon} alt="" aria-hidden="true" className="h-5 w-5 object-contain" />
+        });
+      } catch (error) {
+        toast.error('Chyba při přidávání do košíku');
+      }
+    };
+
+    if (user) {
+      setPendingBouquetDetails(() => proceedAddToCart);
+      setIsSaveDialogOpen(true);
+    } else {
+      await proceedAddToCart(false);
+    }
   };
 
   const totalItemsCount = selectedFlowers.reduce((sum, f) => sum + f.quantity, 0);
@@ -342,7 +422,7 @@ export default function CustomBouquet() {
                               // цвет, название, описание и цена — служебные поля остаются в админке
                               <BouquetFlowerCard
                                 key={flower.id}
-                                imageUrl={flower.imageUrl || `https://via.placeholder.com/300?text=${encodeURIComponent(name)}`}
+                                imageUrl={flower.imageUrl || customBouquetFallback}
                                 name={name}
                                 label={colorLabel(flower.color)}
                                 description={flower.description?.trim()}
@@ -356,6 +436,7 @@ export default function CustomBouquet() {
                                       variant="ghost"
                                       size="icon"
                                       className="h-8 w-8 rounded-full hover:bg-background hover:text-destructive"
+                                      aria-label={`Odebrat ${name}`}
                                       onClick={() => handleFlowerChange(flower.id, Math.max(0, qty - 1))}
                                       disabled={qty === 0}
                                     >
@@ -366,6 +447,7 @@ export default function CustomBouquet() {
                                       variant="ghost"
                                       size="icon"
                                       className="h-8 w-8 rounded-full hover:bg-background hover:text-primary"
+                                      aria-label={`Přidat ${name}`}
                                       onClick={() => handleFlowerChange(flower.id, Math.min(max, qty + 1))}
                                       disabled={qty >= max}
                                     >
@@ -388,7 +470,7 @@ export default function CustomBouquet() {
                         <p className="text-muted-foreground mt-2">Dodejte vaší kytici ten správný finiš s našimi prémiovými materiály.</p>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pb-8">
+                      <div role="radiogroup" aria-label="Balení kytice" className="grid grid-cols-1 sm:grid-cols-2 gap-5 pb-8">
                         {loadingElements ? (
                           <div className="col-span-full flex flex-col items-center justify-center py-20">
                             <div className="w-12 h-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-4" />
@@ -404,14 +486,14 @@ export default function CustomBouquet() {
                             const isSelected = selectedWrapping === wrapping.id;
 
                             return (
-                              <div
+                              <label
                                 key={wrapping.id}
-                                onClick={() => setSelectedWrapping(wrapping.id)}
-                                className={`cursor-pointer group relative bg-background rounded-2xl border transition-all duration-300 overflow-hidden flex flex-row items-center p-3 gap-4 ${isSelected ? 'border-primary shadow-md ring-1 ring-primary/20 bg-primary/5' : 'border-border/50 hover:border-primary/50 shadow-sm hover:shadow-md'}`}
+                                className={`cursor-pointer focus-within:ring-2 focus-within:ring-primary group relative bg-background rounded-2xl border transition-all duration-300 overflow-hidden flex flex-row items-center p-3 gap-4 ${isSelected ? 'border-primary shadow-md ring-1 ring-primary/20 bg-primary/5' : 'border-border/50 hover:border-primary/50 shadow-sm hover:shadow-md'}`}
                               >
+                                <input type="radio" className="sr-only" name="wrapping" value={wrapping.id} checked={isSelected} onChange={() => setSelectedWrapping(wrapping.id)} />
                                 <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-xl overflow-hidden bg-white shrink-0 relative">
                                   <FramedImage
-                                    src={wrapping.imageUrl || `https://via.placeholder.com/300?text=${encodeURIComponent(name)}`}
+                                    src={wrapping.imageUrl || customBouquetFallback}
                                     alt={name}
                                     focalPoint={wrapping.imageFocalPoint}
                                     zoom={wrapping.imageZoom}
@@ -430,7 +512,7 @@ export default function CustomBouquet() {
                                   <h3 className={`font-medium mb-1 ${isSelected ? 'text-primary' : 'text-foreground'}`}>{name}</h3>
                                   <p className="text-sm text-muted-foreground">{wrapping.price} Kč</p>
                                 </div>
-                              </div>
+                              </label>
                             );
                           })
                         )}
@@ -471,7 +553,7 @@ export default function CustomBouquet() {
                                   <div key={addition.id} className={`group relative bg-background rounded-2xl border transition-all duration-300 overflow-hidden flex flex-row items-center p-3 gap-4 ${qty > 0 ? 'border-primary shadow-md ring-1 ring-primary/20' : 'border-border/50 hover:border-primary/50 shadow-sm hover:shadow-md'}`}>
                                     <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-white shrink-0 relative">
                                       <FramedImage
-                                        src={addition.imageUrl || `https://via.placeholder.com/300?text=${encodeURIComponent(name)}`}
+                                        src={addition.imageUrl || customBouquetFallback}
                                         alt={name}
                                         focalPoint={addition.imageFocalPoint}
                                         zoom={addition.imageZoom}
@@ -485,11 +567,11 @@ export default function CustomBouquet() {
                                         <p className="text-sm font-semibold text-muted-foreground">{addition.price} Kč</p>
                                       </div>
                                       <div className="mt-2 flex items-center justify-between bg-muted/40 rounded-full p-1 border border-border/50 max-w-[120px]">
-                                        <Button variant="ghost" size="icon" className="h-6 w-6 sm:h-7 sm:w-7 rounded-full hover:bg-background" onClick={() => handleAdditionalItemChange(addition.id, Math.max(0, qty - 1))} disabled={qty === 0}>
+                                        <Button variant="ghost" size="icon" className="h-6 w-6 sm:h-7 sm:w-7 rounded-full hover:bg-background" aria-label={`Odebrat ${name}`} onClick={() => handleAdditionalItemChange(addition.id, Math.max(0, qty - 1))} disabled={qty === 0}>
                                           <Minus className="h-3 w-3" />
                                         </Button>
                                         <span className={`text-sm font-medium ${qty > 0 ? 'text-primary' : ''}`}>{qty}</span>
-                                        <Button variant="ghost" size="icon" className="h-6 w-6 sm:h-7 sm:w-7 rounded-full hover:bg-background" onClick={() => handleAdditionalItemChange(addition.id, Math.min(maxQuantity(addition), qty + 1))} disabled={qty >= maxQuantity(addition)}>
+                                        <Button variant="ghost" size="icon" className="h-6 w-6 sm:h-7 sm:w-7 rounded-full hover:bg-background" aria-label={`Přidat ${name}`} onClick={() => handleAdditionalItemChange(addition.id, Math.min(maxQuantity(addition), qty + 1))} disabled={qty >= maxQuantity(addition)}>
                                           <Plus className="h-3 w-3" />
                                         </Button>
                                       </div>
@@ -506,7 +588,7 @@ export default function CustomBouquet() {
                             <Label htmlFor="message" className="text-base font-medium mb-3 block">Napište vzkaz na kartičku</Label>
                             <Textarea
                               id="message"
-                              placeholder="Milí oslavenče, přeji ti vše nejlepší k narozeninám..."
+                              placeholder="Milý oslavenče, přeji ti vše nejlepší k narozeninám..."
                               value={message}
                               onChange={(e) => setMessage(e.target.value)}
                               className="mt-2 text-base resize-none bg-background border-border/50 focus-visible:ring-primary/20"
@@ -702,87 +784,7 @@ export default function CustomBouquet() {
                     size="lg"
                     className="w-full rounded-full shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all text-base py-6 bg-primary text-primary-foreground group"
                     disabled={selectedFlowers.length === 0}
-                    onClick={async () => {
-                      // crypto.randomUUID() гарантирует уникальность даже при
-                      // одновременных добавлениях. Раньше Date.now() мог
-                      // совпасть между двумя букетами в одну миллисекунду,
-                      // и cart схлопывал их в одну позицию по id.
-                      let bouquetId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-                        ? `bouquet-${crypto.randomUUID()}`
-                        : `bouquet-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-
-                      const bouquetFlowers = selectedFlowers.map(s => {
-                        const d = getItemDetails(s.id, ItemType.FLOWER);
-                        return { id: s.id, name: d?.name || '', price: d?.price || 0, quantity: s.quantity, imageUrl: d?.img || '', itemType: ItemType.FLOWER };
-                      });
-
-                      let bouquetWrapping = null;
-                      if (selectedWrapping) {
-                        const d = getItemDetails(selectedWrapping, ItemType.WRAPPING);
-                        bouquetWrapping = { id: selectedWrapping, name: d?.name || '', price: d?.price || 0, imageUrl: d?.img || '', itemType: ItemType.WRAPPING };
-                      }
-
-                      const bouquetAdditions = selectedAdditionalItems.map(s => {
-                        const d = getItemDetails(s.id, ItemType.ADDITION);
-                        return { id: s.id, name: d?.name || '', price: d?.price || 0, quantity: s.quantity, imageUrl: d?.img || '', itemType: ItemType.ADDITION };
-                      });
-
-                      // Fallback chain: первая загруженная картинка цветка →
-                      // первая упаковка → дефолтная SVG букета. Не отдаём
-                      // пустую строку — это даёт <img src=""> и второй HTTP
-                      // запрос за «текущей страницей» в большинстве браузеров.
-                      const bouquetImageUrl =
-                        bouquetFlowers.find(f => f.imageUrl)?.imageUrl ||
-                        bouquetWrapping?.imageUrl ||
-                        customBouquetFallback;
-                      const totalPrice = calculateTotal();
-
-                      const proceedAddToCart = async (shouldSaveToDb: boolean) => {
-                        try {
-                          // Create custom bouquet in DB if user wants to save it
-                          if (shouldSaveToDb && user) {
-                            const dbId = await createCustomBouquet({
-                              userId: user.id,
-                              flowers: bouquetFlowers.map(f => ({ id: f.id, name: f.name, quantity: f.quantity, price: f.price })),
-                              wrapping: bouquetWrapping ? { id: bouquetWrapping.id, name: bouquetWrapping.name, price: bouquetWrapping.price } : undefined,
-                              additionalItems: bouquetAdditions.map(a => ({ id: a.id, name: a.name, quantity: a.quantity, price: a.price })),
-                              message: message,
-                              totalPrice: totalPrice,
-                              status: 'submitted'
-                            });
-                            bouquetId = dbId;
-                          }
-
-                          await addToCart({
-                            id: bouquetId,
-                            name: 'Vlastní kytice',
-                            price: totalPrice,
-                            imageUrl: bouquetImageUrl,
-                            isCustomBouquet: true,
-                            customBouquetData: {
-                              flowers: bouquetFlowers.map(f => ({ id: f.id, name: f.name, quantity: f.quantity, price: f.price })),
-                              wrapping: bouquetWrapping ? { id: bouquetWrapping.id, name: bouquetWrapping.name, price: bouquetWrapping.price } : undefined,
-                              additionalItems: bouquetAdditions.map(a => ({ id: a.id, name: a.name, quantity: a.quantity, price: a.price })),
-                              message: message
-                            }
-                          });
-
-                          toast.success('Kytice uložena do košíku!', {
-                            description: `Celková cena: ${totalPrice} Kč`,
-                            icon: <img src={contactSuccessIcon} alt="" aria-hidden="true" className="h-5 w-5 object-contain" />
-                          });
-                        } catch (error) {
-                          toast.error('Chyba při přidávání do košíku');
-                        }
-                      };
-
-                      if (user) {
-                        setPendingBouquetDetails(() => proceedAddToCart);
-                        setIsSaveDialogOpen(true);
-                      } else {
-                        await proceedAddToCart(false);
-                      }
-                    }}
+                    onClick={handleAddToCart}
                   >
                     Přidat do košíku
                     <ShoppingBag className="w-5 h-5 ml-2 group-hover:scale-110 transition-transform" />

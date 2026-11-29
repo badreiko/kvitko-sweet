@@ -1,5 +1,5 @@
 // src/components/FadeSlider.tsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { SmartImage } from '@/components/SmartImage';
 
 interface FadeSliderProps {
@@ -20,31 +20,46 @@ export function FadeSlider({
     images,
     fallbackImage,
     interval = 5000,
-    alt = 'Slider image',
+    alt = 'Obrázek prezentace',
     className = '',
     fit = 'contain',
 }: FadeSliderProps) {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isTransitioning, setIsTransitioning] = useState(false);
+    const transitionRef = useRef<ReturnType<typeof setTimeout>>();
 
     // Определяем список изображений для показа
     const displayImages = images.length > 0 ? images : (fallbackImage ? [fallbackImage] : []);
 
+    // Стабильный ключ: новый массив с теми же URL не перезапускает автопрокрутку
+    const imagesKey = images.join('|');
+    const slideCount = displayImages.length;
+    const safeIndex = Math.min(currentIndex, Math.max(0, slideCount - 1));
+    const transitionTo = useCallback((index?: number) => {
+        clearTimeout(transitionRef.current);
+        setIsTransitioning(true);
+        transitionRef.current = setTimeout(() => {
+            setCurrentIndex(prev => index === undefined
+                ? (Math.min(prev, slideCount - 1) + 1) % slideCount
+                : Math.min(index, slideCount - 1));
+            setIsTransitioning(false);
+            transitionRef.current = undefined;
+        }, 500);
+    }, [slideCount]);
+
     useEffect(() => {
-        // Если только одно изображение или нет изображений - не запускаем таймер
-        if (displayImages.length <= 1) return;
+        setCurrentIndex(prev => Math.min(prev, Math.max(0, slideCount - 1)));
+        setIsTransitioning(false);
+        const timer = slideCount > 1 ? setInterval(() => {
+            if (transitionRef.current === undefined) transitionTo();
+        }, interval) : undefined;
 
-        const timer = setInterval(() => {
-            setIsTransitioning(true);
-
-            setTimeout(() => {
-                setCurrentIndex((prev) => (prev + 1) % displayImages.length);
-                setIsTransitioning(false);
-            }, 500); // Время перехода
-        }, interval);
-
-        return () => clearInterval(timer);
-    }, [displayImages.length, interval]);
+        return () => {
+            clearInterval(timer);
+            clearTimeout(transitionRef.current);
+            transitionRef.current = undefined;
+        };
+    }, [imagesKey, fallbackImage, slideCount, interval, transitionTo]);
 
     // Если нет изображений - ничего не показываем
     if (displayImages.length === 0) {
@@ -54,7 +69,7 @@ export function FadeSlider({
     return (
         <div className={`relative overflow-hidden ${className}`}>
             <SmartImage
-                src={displayImages[currentIndex]}
+                src={displayImages[safeIndex]}
                 alt={alt}
                 fillParent
                 // SmartImage переходит на object-cover, когда задана фокусная точка.
@@ -70,18 +85,12 @@ export function FadeSlider({
                     {displayImages.map((_, index) => (
                         <button
                             key={index}
-                            onClick={() => {
-                                setIsTransitioning(true);
-                                setTimeout(() => {
-                                    setCurrentIndex(index);
-                                    setIsTransitioning(false);
-                                }, 500);
-                            }}
-                            className={`w-2 h-2 rounded-full transition-all ${index === currentIndex
+                            onClick={() => transitionTo(index)}
+                            className={`w-2 h-2 rounded-full transition-all ${index === safeIndex
                                     ? 'bg-white w-4'
                                     : 'bg-white/50 hover:bg-white/75'
                                 }`}
-                            aria-label={`Перейти к изображению ${index + 1}`}
+                            aria-label={`Přejít na obrázek ${index + 1}`}
                         />
                     ))}
                 </div>
