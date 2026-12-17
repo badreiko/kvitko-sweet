@@ -1,3 +1,4 @@
+import { ShopIcon } from '@/components/ShopIcon';
 import { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { getCookieConsent, setCookieConsent, subscribeToConsent } from "@/lib/cookieConsent";
 import { Link } from "react-router-dom";
@@ -66,7 +67,7 @@ export default function CookieBanner() {
                     </button>
 
                     <div className="flex-1 pr-6">
-                        <h3 className="font-serif font-bold text-lg mb-2">Používáme Cookies 🍪</h3>
+                        <h3 className="font-serif font-bold text-lg mb-2">Používáme Cookies <ShopIcon name="cookie" className="inline-block size-6 align-middle" /></h3>
                         <p className="text-muted-foreground text-xs sm:text-sm leading-relaxed">
                             Nezbytné cookies zajišťují chod webu. S vaším souhlasem používáme také cookies pro analýzu návštěvnosti a personalizaci reklam. Více v našich{" "}
                             <Link to="/cookies" className="text-primary hover:underline font-medium">Zásadách používání cookies</Link>.

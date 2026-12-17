@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CreditCard, Loader2, Package, UserCircle } from 'lucide-react';
+import { ShopIcon } from '@/components/ShopIcon';
+import { Loader2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import Layout from '@/components/layout/Layout';
 import { StepNavigation } from '@/components/StepNavigation';
@@ -18,9 +19,9 @@ import { useOrderSubmission } from '@/hooks/useOrderSubmission';
 import { orderTotals } from '@/lib/pricing.mjs';
 
 const checkoutSteps = (delivery: boolean) => [
-  { label: 'Údaje', icon: <UserCircle className="h-4 w-4" /> },
-  { label: delivery ? 'Doprava' : 'Odběr', icon: <Package className="h-4 w-4" /> },
-  { label: 'Platba', icon: <CreditCard className="h-4 w-4" /> },
+  { label: 'Údaje', icon: <ShopIcon name="profile" className="size-5" /> },
+  { label: delivery ? 'Doprava' : 'Odběr', icon: <ShopIcon name={delivery ? 'delivery' : 'pickup'} className="size-5" /> },
+  { label: 'Platba', icon: <ShopIcon name="card" className="size-5" /> },
 ];
 
 export default function Checkout() {

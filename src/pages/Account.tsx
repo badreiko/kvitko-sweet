@@ -2,25 +2,8 @@ import { useFulfillment } from '@/context/FulfillmentContext';
 import { useState, useEffect } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  User,
-  Package,
-  Flower2,
-  Settings,
-  LogOut,
-  Mail,
-  Phone,
-  MapPin,
-  ShoppingBag,
-  CreditCard,
-  Truck,
-  Store,
-  ChevronRight,
-  Loader2,
-  CheckCircle2,
-  Clock,
-  XCircle
-} from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { Truck, ChevronRight, Loader2, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -160,11 +143,11 @@ export default function Account() {
   };
 
   const tabs = [
-    { id: "profile", label: "Osobní údaje", icon: User },
-    { id: "orders", label: "Moje objednávky", icon: Package },
-    { id: "bouquets", label: "Moje kytice", icon: Flower2 },
-    { id: "settings", label: "Nastavení", icon: Settings },
-  ];
+    { id: "profile", label: "Osobní údaje" },
+    { id: "orders", label: "Moje objednávky" },
+    { id: "bouquets", label: "Moje kytice" },
+    { id: "settings", label: "Nastavení" },
+  ] as const;
 
   const getOrderStatusConfig = (status: string, deliveryType?: 'delivery' | 'pickup') => {
     const label = orderStatusLabel(status, deliveryType);
@@ -210,7 +193,7 @@ export default function Account() {
               <div className="bg-background/60 backdrop-blur-xl border border-border/50 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] mb-8">
                 <div className="flex flex-col items-center text-center mb-6">
                   <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-primary/20 to-accent/20 flex items-center justify-center mb-4 border-4 border-background shadow-sm">
-                    <User className="h-10 w-10 text-primary" />
+                    <ShopIcon name="profile" className="size-14" />
                   </div>
                   <h2 className="font-serif font-bold text-xl">{user?.displayName || 'Uživatel'}</h2>
                   <p className="text-sm text-muted-foreground mt-1 truncate w-full px-2">{user?.email}</p>
@@ -221,7 +204,6 @@ export default function Account() {
                 <nav className="space-y-1.5">
                   {tabs.map((tab) => {
                     const isActive = activeTab === tab.id;
-                    const Icon = tab.icon;
                     return (
                       <button
                         key={tab.id}
@@ -232,7 +214,7 @@ export default function Account() {
                           }`}
                       >
                         <div className="flex items-center gap-3">
-                          <Icon className={`h-5 w-5 ${isActive ? "text-primary" : ""}`} />
+                          <ShopIcon name={tab.id} className="size-6" />
                           <span>{tab.label}</span>
                         </div>
                         {isActive && <ChevronRight className="h-4 w-4" />}
@@ -246,7 +228,7 @@ export default function Account() {
                     onClick={handleLogout}
                     className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-red-500 hover:bg-red-50 transition-colors duration-300"
                   >
-                    <LogOut className="h-5 w-5" />
+                    <ShopIcon name="logout" className="size-6" />
                     <span className="font-medium">Odhlásit se</span>
                   </button>
                 </nav>
@@ -279,7 +261,7 @@ export default function Account() {
                         transition={{ duration: 0.3 }}
                       >
                         <h2 className="text-2xl font-serif font-bold mb-8 flex items-center gap-2">
-                          <User className="h-6 w-6 text-primary" /> Osobní údaje
+                          <ShopIcon name="profile" className="size-7" /> Osobní údaje
                         </h2>
 
                         <form onSubmit={handleProfileUpdate} className="space-y-8">
@@ -289,7 +271,7 @@ export default function Account() {
                               <div className="space-y-2">
                                 <Label htmlFor="displayName">Jméno a příjmení</Label>
                                 <div className="relative">
-                                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                  <ShopIcon name="profile" className="absolute left-2.5 top-1/2 -translate-y-1/2 size-5" />
                                   <Input
                                     id="displayName"
                                     name="displayName"
@@ -302,7 +284,7 @@ export default function Account() {
                               <div className="space-y-2">
                                 <Label htmlFor="email">E-mail <span className="text-xs font-normal text-muted-foreground ml-1">(nelze změnit)</span></Label>
                                 <div className="relative">
-                                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/50" />
+                                  <ShopIcon name="email" className="absolute left-2.5 top-1/2 -translate-y-1/2 size-5" />
                                   <Input
                                     id="email"
                                     name="email"
@@ -316,7 +298,7 @@ export default function Account() {
                               <div className="space-y-2 md:col-span-2">
                                 <Label htmlFor="phoneNumber">Telefon</Label>
                                 <div className="relative">
-                                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                  <ShopIcon name="phone" className="absolute left-2.5 top-1/2 -translate-y-1/2 size-5" />
                                   <Input
                                     id="phoneNumber"
                                     name="phoneNumber"
@@ -335,7 +317,7 @@ export default function Account() {
                               <div className="space-y-2 md:col-span-2">
                                 <Label htmlFor="address.street">Ulice a číslo popisné</Label>
                                 <div className="relative">
-                                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                  <ShopIcon name="address" className="absolute left-2.5 top-1/2 -translate-y-1/2 size-5" />
                                   <Input
                                     id="address.street"
                                     name="address.street"
@@ -401,7 +383,7 @@ export default function Account() {
                         transition={{ duration: 0.3 }}
                       >
                         <h2 className="text-2xl font-serif font-bold mb-8 flex items-center gap-2">
-                          <Package className="h-6 w-6 text-primary" /> Moje objednávky
+                          <ShopIcon name="orders" className="size-7" /> Moje objednávky
                         </h2>
 
                         {orders.length > 0 ? (
@@ -416,11 +398,11 @@ export default function Account() {
                                   <div className="flex flex-col sm:flex-row sm:items-center justify-between p-6 border-b border-border/50 bg-muted/20 gap-4">
                                     <div>
                                       <p className="font-semibold text-lg flex items-center gap-2">
-                                        <ShoppingBag className="h-5 w-5 text-muted-foreground" />
+                                        <ShopIcon name="bag" className="size-6" />
                                         Objednávka #{order.orderNumber || order.id.slice(0, 6)}
                                       </p>
                                       <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1.5">
-                                        <Clock className="h-3.5 w-3.5" />
+                                        <ShopIcon name="hours" className="size-5" />
                                         {new Date(order.createdAt).toLocaleDateString('cs-CZ', { dateStyle: 'long' })}
                                       </p>
                                     </div>
@@ -453,7 +435,7 @@ export default function Account() {
                                       {order.delivery && (
                                         <div>
                                           <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground mb-2">
-                                            {order.delivery.type === 'pickup' ? <Store className="h-4 w-4" /> : <Truck className="h-4 w-4" />}
+                                            <ShopIcon name={order.delivery.type === 'pickup' ? 'pickup' : 'delivery'} className="size-5" />
                                             {order.delivery.type === 'pickup' ? 'Osobní odběr' : 'Doručení'}
                                           </div>
                                           <p className="text-sm font-medium">{order.delivery.zoneName}</p>
@@ -468,7 +450,7 @@ export default function Account() {
                                       {order.payment && (
                                         <div>
                                           <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground mb-2">
-                                            <CreditCard className="h-4 w-4" /> Platba
+                                            <ShopIcon name="card" className="size-5" /> Platba
                                           </div>
                                           <p className="text-sm font-medium">{order.payment.methodName}</p>
                                           {order.paymentStatus && (
@@ -499,7 +481,7 @@ export default function Account() {
                         ) : (
                           <div className="text-center py-20 border border-dashed border-border/60 rounded-3xl bg-muted/10">
                             <div className="w-20 h-20 bg-muted/50 rounded-full flex items-center justify-center mx-auto mb-6">
-                              <Package className="h-10 w-10 text-muted-foreground/50" />
+                              <ShopIcon name="orders" className="size-14" />
                             </div>
                             <h3 className="text-xl font-serif font-bold mb-3">Zatím nemáte žádné objednávky</h3>
                             <p className="text-muted-foreground mb-8 max-w-sm mx-auto">
@@ -523,7 +505,7 @@ export default function Account() {
                         transition={{ duration: 0.3 }}
                       >
                         <h2 className="text-2xl font-serif font-bold mb-8 flex items-center gap-2">
-                          <Flower2 className="h-6 w-6 text-primary" /> Moje kytice
+                          <ShopIcon name="bouquets" className="size-7" /> Moje kytice
                         </h2>
 
                         {customBouquets.length > 0 ? (
@@ -533,7 +515,7 @@ export default function Account() {
                                 <div className="p-6 border-b border-border/50 bg-muted/20 flex justify-between items-start gap-4">
                                   <div>
                                     <p className="font-semibold text-lg flex items-center gap-2">
-                                      <Flower2 className="h-5 w-5 text-primary" />
+                                      <ShopIcon name="bouquets" className="size-6" />
                                       Kytice #{bouquet.id.slice(0, 6)}
                                     </p>
                                     <p className="text-sm text-muted-foreground mt-1">
@@ -589,7 +571,7 @@ export default function Account() {
                         ) : (
                           <div className="text-center py-20 border border-dashed border-border/60 rounded-3xl bg-muted/10">
                             <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6">
-                              <Flower2 className="h-10 w-10 text-primary" />
+                              <ShopIcon name="bouquets" className="size-14" />
                             </div>
                             <h3 className="text-xl font-serif font-bold mb-3">Zatím nemáte žádné vlastní kytice</h3>
                             <p className="text-muted-foreground mb-8 max-w-sm mx-auto">
@@ -613,7 +595,7 @@ export default function Account() {
                         transition={{ duration: 0.3 }}
                       >
                         <h2 className="text-2xl font-serif font-bold mb-8 flex items-center gap-2">
-                          <Settings className="h-6 w-6 text-primary" /> Nastavení účtu
+                          <ShopIcon name="settings" className="size-7" /> Nastavení účtu
                         </h2>
 
                         <div className="space-y-8">

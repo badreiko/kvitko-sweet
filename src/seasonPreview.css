@@ -121,7 +121,7 @@
   color: #fffaf3;
   box-shadow: 0 4px 12px var(--shop-shadow);
 }
-[data-preview-style] :is(main, .shop-mobile-menu) :is(button,a).border.shadow-sm {
+[data-preview-style] :is(main, .shop-mobile-menu) :is(button,a).border.shadow-sm:not(.text-white) {
   border-color: var(--shop-edge);
   color: var(--shop-ink);
 }

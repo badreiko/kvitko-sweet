@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useCart } from "@/context/CartContext";
 import { productLimit } from "@/lib/cartUtils";
-import { ShoppingBag, X, Minus, Plus, ArrowRight } from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { X, Minus, Plus, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from "framer-motion";
 
 interface CartDrawerProps {
@@ -27,7 +28,7 @@ export function CartDrawer({ children, open, onOpenChange }: CartDrawerProps) {
             <SheetContent className="w-full sm:max-w-md flex flex-col h-full bg-background/95 backdrop-blur-xl border-l-white/20 shadow-2xl z-[100]">
                 <SheetHeader className="pb-4 border-b border-border/50">
                     <SheetTitle className="flex items-center gap-2 text-2xl font-serif">
-                        <ShoppingBag aria-hidden="true" className="h-6 w-6 text-primary" />
+                        <ShopIcon name="bag" className="size-7" />
                         Váš košík
                         <span className="ml-auto text-sm font-sans font-normal text-muted-foreground bg-secondary/50 px-2 py-0.5 rounded-full">
                             {itemsCount} {itemsCount === 1 ? 'položka' : itemsCount > 1 && itemsCount < 5 ? 'položky' : 'položek'}
@@ -45,7 +46,7 @@ export function CartDrawer({ children, open, onOpenChange }: CartDrawerProps) {
                                 className="flex flex-col items-center justify-center h-full text-center space-y-4"
                             >
                                 <div className="w-20 h-20 bg-secondary/50 rounded-full flex items-center justify-center mb-2">
-                                    <ShoppingBag aria-hidden="true" className="h-10 w-10 text-muted-foreground" />
+                                    <ShopIcon name="bag" className="size-12" />
                                 </div>
                                 <h3 className="text-xl font-medium">Košík je prázdný</h3>
                                 <p className="text-muted-foreground max-w-[200px]">

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { MapPin, Navigation } from 'lucide-react';
+import { ShopIcon } from '@/components/ShopIcon';
+import { Navigation } from 'lucide-react';
 import { useFulfillment } from '@/context/FulfillmentContext';
 import { Button } from '@/components/ui/button';
 import { ShopHours } from './ShopHours';
@@ -23,7 +24,7 @@ export function ShopInfo() {
         {stores.length > 0 && ' Kytici si můžete objednat i online a vyzvednout osobně.'}
       </p>
       <div className="my-5 rounded-2xl border border-season-line bg-background/70 p-4">
-        <p className="flex gap-2 font-medium"><MapPin className="size-5 shrink-0 text-season-clay" />{address}</p>
+        <p className="flex gap-2 font-medium"><ShopIcon name="address" className="size-5" />{address}</p>
         <ShopHours />
       </div>
       <div className="flex flex-wrap items-center gap-4">

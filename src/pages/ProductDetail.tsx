@@ -2,16 +2,8 @@ import { deliveryLabel } from '@/lib/homePage';
 import { useFulfillment } from '@/context/FulfillmentContext';
 import { useState, useEffect, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
-import {
-  ChevronRight,
-  Truck, Store,
-  ShoppingBag,
-  Share,
-  Check,
-  Minus,
-  Plus,
-  Star
-} from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { ChevronRight, ShoppingBag, Share, Check, Minus, Plus, Star } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +24,6 @@ import { lineTotal } from "@/lib/pricing.mjs";
 
 export default function ProductDetail() {
   const { delivery, label, address, zones } = useFulfillment();
-  const FulfillmentIcon = delivery ? Truck : Store;
   const { id } = useParams<{ id: string }>();
   const [product, setProduct] = useState<Product | null>(null);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
@@ -426,7 +417,7 @@ export default function ProductDetail() {
                       transition={{ type: "spring", stiffness: 300, damping: 20 }}
                       className="flex items-center justify-center font-medium"
                     >
-                      <ShoppingBag className="mr-2 h-5 w-5" /> {inStock ? "Přidat do košíku" : "Vyprodáno"}
+                      <ShoppingBag aria-hidden="true" className="mr-2 size-5" /> {inStock ? "Přidat do košíku" : "Vyprodáno"}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -437,7 +428,7 @@ export default function ProductDetail() {
             <Card className="mb-6">
               <CardContent className="p-4">
                 <div className="flex items-start gap-3">
-                  <FulfillmentIcon className="h-5 w-5 text-season-clay shrink-0 mt-0.5" />
+                  <ShopIcon name={delivery ? 'delivery' : 'pickup'} className="size-6 mt-0.5" />
                   <div>
                     <p className="font-medium">{label}</p>
                     <p className="text-sm text-muted-foreground">
@@ -606,7 +597,7 @@ export default function ProductDetail() {
             {isAdded || (inStock && !remaining) ? (
               <span className="flex items-center justify-center gap-2"><Check className="h-5 w-5" /> V košíku</span>
             ) : (
-              <span className="flex items-center justify-center gap-2"><ShoppingBag className="h-4 w-4" /> {inStock ? "Do košíku" : "Vyprodáno"}</span>
+              <span className="flex items-center justify-center gap-2"><ShoppingBag aria-hidden="true" className="size-4" /> {inStock ? "Do košíku" : "Vyprodáno"}</span>
             )}
           </Button>
         </div>

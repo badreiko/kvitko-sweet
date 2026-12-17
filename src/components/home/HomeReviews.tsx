@@ -1,3 +1,4 @@
+import { ShopIcon } from '@/components/ShopIcon';
 import { InfiniteMarquee } from '@/components/InfiniteMarquee';
 import { RatingStrip } from '@/components/RatingStrip';
 import { TestimonialCard } from '@/components/TestimonialCard';
@@ -10,7 +11,7 @@ export function HomeReviews({ testimonials, compact }: { testimonials: Testimoni
       <div className="container-custom">
         <div className="text-center mb-12">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-background border border-border/50 text-sm font-medium text-muted-foreground mb-5 shadow-sm">
-            ⭐ Naši zákazníci
+            <ShopIcon name="reviews" className="size-5" /> Naši zákazníci
           </div>
           <h2 className="text-3xl md:text-4xl font-serif font-bold mb-3 tracking-tight">Co říkají naši zákazníci</h2>
           <p className="text-muted-foreground max-w-xl mx-auto">

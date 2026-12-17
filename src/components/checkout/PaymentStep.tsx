@@ -1,16 +1,7 @@
-import { Banknote, CreditCard, Landmark } from 'lucide-react';
+import { PaymentIcon, ShopIcon } from '@/components/ShopIcon';
 import { Checkbox } from "@/components/ui/checkbox";
 import type { CheckoutFields } from '@/hooks/useCheckoutForm';
 import type { PaymentMethod } from '@/firebase/services/deliverySettingsService';
-
-const paymentIcons: Record<string, React.ElementType> = {
-  'credit-card': CreditCard,
-  'banknote': Banknote,
-  'landmark': Landmark,
-  // Fallbacks for older DB entries
-  'map-pin': Banknote,
-  'package-check': Landmark,
-};
 
 type PaymentProps = Omit<CheckoutFields, 'handleInputChange'> & { paymentMethods: PaymentMethod[] };
 
@@ -20,7 +11,7 @@ export function PaymentStep({ form, updateForm, paymentMethods }: PaymentProps) 
     <div className="flex-1">
       <div className="mb-8">
         <h2 className="text-2xl font-serif font-bold flex items-center gap-2">
-          <CreditCard className="h-6 w-6 text-primary" /> Zvolte způsob platby
+          <ShopIcon name="card" className="size-7" /> Zvolte způsob platby
         </h2>
         <p className="text-muted-foreground mt-2">Bezpečná a rychlá platba pro dokončení nákupu.</p>
       </div>
@@ -46,12 +37,7 @@ export function PaymentStep({ form, updateForm, paymentMethods }: PaymentProps) 
                 <div className={`h-5 w-5 rounded-full border flex-shrink-0 flex items-center justify-center mr-5 transition-colors ${isSelected ? 'border-primary bg-primary' : 'border-muted-foreground bg-transparent'}`}>
                   {isSelected && <div className="h-2 w-2 rounded-full bg-white" />}
                 </div>
-                <div className="mr-5 opacity-80 flex items-center justify-center text-primary">
-                  {(() => {
-                    const Icon = paymentIcons[method.icon] || CreditCard;
-                    return <Icon className="h-8 w-8" />;
-                  })()}
-                </div>
+                <PaymentIcon code={method.icon} className="mr-5 size-9" />
                 <div className="flex-1">
                   <p className={`font-semibold text-lg ${isSelected ? 'text-primary' : 'text-foreground'}`}>{method.name}</p>
                   <p className="text-sm text-muted-foreground">{method.description}</p>

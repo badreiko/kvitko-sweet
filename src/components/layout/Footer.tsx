@@ -2,7 +2,8 @@ import { useSiteTheme } from '@/context/SiteThemeContext';
 import { useFulfillment } from '@/context/FulfillmentContext';
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ChevronDown, Facebook, Instagram, Mail, MapPin, Phone, Loader2 } from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { ChevronDown, Facebook, Instagram, Loader2 } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
@@ -172,19 +173,19 @@ const Footer = () => {
             <h3 className="text-lg font-serif font-bold mb-5">Kontakt</h3>
             <ul className="space-y-3">
               <li className="flex items-start gap-3">
-                <MapPin className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+                <ShopIcon name="address" className="size-6 mt-0.5" />
                 <span className="text-muted-foreground">
                   {address || "Adresa není nastavena"}
                 </span>
               </li>
               {settings.contactPhone?.trim() && <li className="flex items-center gap-3">
-                <Phone className="h-5 w-5 text-primary shrink-0" />
+                <ShopIcon name="phone" className="size-6" />
                 <a href={`tel:${settings.contactPhone}`} className="text-muted-foreground hover:text-foreground transition-colors">
                   {settings.contactPhone || "Telefon není nastaven"}
                 </a>
               </li>}
               {settings.contactEmail?.trim() && <li className="flex items-center gap-3">
-                <Mail className="h-5 w-5 text-primary shrink-0" />
+                <ShopIcon name="email" className="size-6" />
                 <a href={`mailto:${settings.contactEmail}`} className="text-muted-foreground hover:text-foreground transition-colors">
                   {settings.contactEmail || "Email není nastaven"}
                 </a>

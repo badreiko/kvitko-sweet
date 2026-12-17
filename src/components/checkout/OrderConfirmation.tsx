@@ -16,7 +16,7 @@ export function OrderConfirmation({ orderNumber, orderTotal, email }: Confirmati
         transition={{ type: "spring", stiffness: 200, damping: 20 }}
         className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mb-8 mx-auto"
       >
-        <Check className="h-12 w-12 text-primary" />
+        <Check aria-hidden="true" className="h-12 w-12 text-primary" />
       </motion.div>
 
       <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.2 }}>

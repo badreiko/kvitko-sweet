@@ -1,4 +1,5 @@
-import { Check, Flower } from 'lucide-react';
+import { ShopIcon } from '@/components/ShopIcon';
+import { Check } from 'lucide-react';
 import { FramedImage } from "@/components/FramedImage";
 import customBouquetFallback from "@/assets/custom-bouquet.svg";
 import type { BouquetBuilder } from '@/hooks/useBouquetBuilder';
@@ -26,7 +27,7 @@ export function WrappingStep({ loading, options, wrapping: selected, onChange }:
             >
               <input type="radio" className="sr-only" name="wrapping" value="" checked={noWrappingSelected} onChange={() => onChange(undefined)} />
               <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-xl overflow-hidden bg-muted/30 shrink-0 relative flex items-center justify-center">
-                <Flower className="w-8 h-8 text-muted-foreground/50" aria-hidden="true" />
+                <ShopIcon name="bouquets" className="w-8 h-8" />
                 {noWrappingSelected && (
                   <div className="absolute inset-0 bg-primary/20 flex items-center justify-center backdrop-blur-[1px]">
                     <div className="bg-primary text-primary-foreground rounded-full p-1.5 shadow-lg">

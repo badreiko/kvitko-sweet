@@ -3,12 +3,7 @@ import { useFulfillment } from '@/context/FulfillmentContext';
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  Truck,
-  Store,
-  Clock,
-  AlertCircle,
-} from "lucide-react";
+import { PaymentIcon, ShopIcon } from '@/components/ShopIcon';
 import { Button } from "@/components/ui/button";
 import Layout from "@/components/layout/Layout";
 import {
@@ -23,9 +18,6 @@ import deliveryStandardIcon from "@/assets/icons/delivery/delivery-standard.webp
 import deliveryExpressIcon from "@/assets/icons/delivery/delivery-express.webp";
 import deliveryScheduledIcon from "@/assets/icons/delivery/delivery-scheduled.webp";
 import deliveryPickupIcon from "@/assets/icons/delivery/delivery-pickup.webp";
-import paymentCardOnlineIcon from "@/assets/icons/delivery/payment-card-online.webp";
-import paymentCashOnDeliveryIcon from "@/assets/icons/delivery/payment-cash-on-delivery.webp";
-import paymentBankTransferIcon from "@/assets/icons/delivery/payment-bank-transfer.webp";
 import contactLoadingIcon from "@/assets/icons/contact/contact-loading.webp";
 import contactFaqChevronIcon from "@/assets/icons/contact/contact-faq-chevron.webp";
 
@@ -35,15 +27,6 @@ const deliveryIcons: Record<string, string> = {
   'clock': deliveryExpressIcon,
   'calendar': deliveryScheduledIcon,
   'package': deliveryPickupIcon,
-};
-
-// Иконки для способов оплаты
-const paymentIcons: Record<string, string> = {
-  'credit-card': paymentCardOnlineIcon,
-  'banknote': paymentCashOnDeliveryIcon,
-  'landmark': paymentBankTransferIcon,
-  'map-pin': paymentCashOnDeliveryIcon,
-  'package-check': paymentCashOnDeliveryIcon,
 };
 
 // Component for a single FAQ Accordion Item
@@ -151,9 +134,9 @@ export default function Delivery() {
           >
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-background border border-border/50 text-sm font-medium text-muted-foreground mb-6 shadow-sm">
               {delivery ? (
-                <><Truck className="h-4 w-4 text-primary" /> Rychle a spolehlivě</>
+                <><ShopIcon name="delivery" className="size-5" /> Rychle a spolehlivě</>
               ) : (
-                <><Store className="h-4 w-4 text-primary" /> Praha 4 · Nusle</>
+                <><ShopIcon name="pickup" className="size-5" /> Praha 4 · Nusle</>
               )}
             </div>
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-serif font-bold mb-6 text-foreground tracking-tight balance-text">
@@ -175,7 +158,7 @@ export default function Delivery() {
         <section className="py-24">
           <div className="container-custom max-w-2xl">
             <div className="bg-background/60 backdrop-blur-xl border border-border/50 rounded-3xl p-12 text-center shadow-sm">
-              <AlertCircle className="h-16 w-16 text-muted-foreground mx-auto mb-6 opacity-50" />
+              <ShopIcon name="warning" className="h-16 w-16 mx-auto mb-6 opacity-50" />
               <h2 className="text-2xl font-serif font-bold mb-3">Údaje nejsou k dispozici</h2>
               <p className="text-muted-foreground text-lg">
                 Informace o doručení a platbě budou brzy aktualizovány.
@@ -300,7 +283,7 @@ export default function Delivery() {
                                   <span className="font-bold text-lg text-primary">{zone.price} Kč</span>
                                 </div>
                                 <div className="flex flex-col sm:flex-row justify-between text-sm text-muted-foreground gap-2">
-                                  <span className="flex items-center gap-1.5"><Clock className="w-4 h-4" /> Doba doručení: {zone.time}</span>
+                                  <span className="flex items-center gap-1.5"><ShopIcon name="hours" className="size-5" /> Doba doručení: {zone.time}</span>
                                   {zone.freeOver && (
                                     <span className="text-primary font-medium bg-primary/10 px-2.5 py-1 rounded-md">
                                       Zdarma od {zone.freeOver} Kč
@@ -335,7 +318,7 @@ export default function Delivery() {
                                   <span className="font-bold text-lg text-primary">{zone.price} Kč</span>
                                 </div>
                                 <div className="flex flex-col flex-wrap lg:flex-nowrap lg:flex-row justify-between text-sm text-muted-foreground gap-2 lg:items-center">
-                                  <span className="flex items-center gap-1.5 whitespace-nowrap"><Clock className="w-4 h-4 shrink-0" /> {zone.time}</span>
+                                  <span className="flex items-center gap-1.5 whitespace-nowrap"><ShopIcon name="hours" className="size-5" /> {zone.time}</span>
                                   {zone.freeOver && (
                                     <span className="text-primary font-medium bg-primary/10 px-2.5 py-1 rounded-md text-center">
                                       Zdarma od {zone.freeOver} Kč
@@ -370,7 +353,6 @@ export default function Delivery() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {paymentMethods.map((payment, idx) => {
-                    const icon = paymentIcons[payment.icon] || paymentCardOnlineIcon;
                     return (
                       <motion.div
                         key={payment.id}
@@ -382,12 +364,7 @@ export default function Delivery() {
                       >
                         <div className="flex flex-col sm:flex-row sm:items-center gap-5 mb-4">
                           <div className="bg-primary/10 w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-primary shadow-inner">
-                            <img
-                              src={icon}
-                              alt=""
-                              aria-hidden="true"
-                              className="h-10 w-10 object-contain"
-                            />
+                            <PaymentIcon code={payment.icon} className="size-10" />
                           </div>
                           <h3 className="font-serif font-bold text-xl">{payment.name}</h3>
                         </div>

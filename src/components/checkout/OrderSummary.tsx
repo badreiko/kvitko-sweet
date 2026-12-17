@@ -1,4 +1,4 @@
-import { ShoppingBag } from 'lucide-react';
+import { ShopIcon } from '@/components/ShopIcon';
 import { motion } from 'framer-motion';
 import { Separator } from "@/components/ui/separator";
 import type { CartItem } from '@/context/CartContext';
@@ -18,7 +18,7 @@ export function OrderSummary({ cart, totals, deliverySelected, pickup }: OrderSu
       <div className="sticky top-24 bg-background/60 backdrop-blur-xl rounded-3xl border border-border/50 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(255,255,255,0.02)] overflow-hidden flex flex-col max-h-[calc(100vh-120px)]">
         <div className="p-6 border-b border-border/50 bg-muted/10 shrink-0">
           <h3 className="font-serif font-bold text-xl flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-primary" /> Souhrn objednávky
+            <ShopIcon name="bag" className="size-6" /> Souhrn objednávky
           </h3>
         </div>
 

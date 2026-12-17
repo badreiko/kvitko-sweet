@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Mail, RefreshCw, CheckCircle } from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { RefreshCw, CheckCircle } from 'lucide-react';
 import { toast } from "sonner";
 import Layout from "@/components/layout/Layout";
 import { auth } from "@/firebase/config";
@@ -43,7 +44,7 @@ export default function VerifyEmail() {
                         <CardContent className="p-8 text-center">
                             <div className="flex justify-center mb-6">
                                 <div className="bg-primary/10 p-4 rounded-full">
-                                    <Mail className="h-12 w-12 text-primary" />
+                                    <ShopIcon name="email" className="size-14" />
                                 </div>
                             </div>
 

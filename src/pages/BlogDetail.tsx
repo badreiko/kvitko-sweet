@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { getCookieConsent, subscribeToConsent } from "@/lib/cookieConsent";
 import { useParams, Link } from "react-router-dom";
-import { Calendar, User, ArrowLeft, Heart } from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { ArrowLeft, Heart } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import Layout from "@/components/layout/Layout";
@@ -204,12 +205,12 @@ export default function BlogDetail() {
 
               <div className="flex items-center justify-center gap-6 text-sm sm:text-base font-medium text-foreground/80 uppercase tracking-wider">
                 <div className="flex items-center">
-                  <User className="h-4 w-4 mr-2" />
+                  <ShopIcon name="profile" className="size-5 mr-2" />
                   <span>{post.author}</span>
                 </div>
                 <div className="w-1.5 h-1.5 rounded-full bg-primary/50" />
                 <div className="flex items-center">
-                  <Calendar className="h-4 w-4 mr-2" />
+                  <ShopIcon name="calendar" className="size-5 mr-2" />
                   <span>{post.publishedAt ? formatDate(post.publishedAt) : formatDate(post.createdAt)}</span>
                 </div>
               </div>

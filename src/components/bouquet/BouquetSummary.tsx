@@ -1,4 +1,5 @@
-import { Flower, ShoppingBag } from 'lucide-react';
+import { ShopIcon } from '@/components/ShopIcon';
+import { ShoppingBag } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { motion, AnimatePresence } from "framer-motion";
@@ -60,7 +61,7 @@ export function BouquetSummary({ selection, totalPrice, saving, onAdd }: Bouquet
 
         <div className="p-6 border-b border-border/50 bg-muted/10 shrink-0">
           <h3 className="font-serif font-bold text-xl flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-primary" /> Vaše Kytice
+            <ShopIcon name="bag" className="size-6" /> Vaše Kytice
           </h3>
         </div>
 
@@ -70,7 +71,7 @@ export function BouquetSummary({ selection, totalPrice, saving, onAdd }: Bouquet
           ) : (
             <div className="py-4 text-center">
               <div className="w-12 h-12 bg-muted rounded-full flex items-center justify-center mx-auto mb-3">
-                <Flower className="w-5 h-5 text-muted-foreground/50" />
+                <ShopIcon name="bouquets" className="size-6" />
               </div>
               <p className="text-sm text-muted-foreground italic">Zatím jste nevybrali žádné květiny</p>
             </div>
@@ -86,7 +87,7 @@ export function BouquetSummary({ selection, totalPrice, saving, onAdd }: Bouquet
                       {wrapping ? (
                         <img src={wrapping.imageUrl || customBouquetFallback} alt={wrapping.name} className="w-full h-full object-cover" />
                       ) : (
-                        <Flower className="w-4 h-4 text-muted-foreground/70" aria-hidden="true" />
+                        <ShopIcon name="bouquets" className="size-5" />
                       )}
                     </div>
                     <span className="text-sm font-medium truncate max-w-[120px] xl:max-w-[160px]">{wrapping ? wrapping.name : 'Bez balení'}</span>
@@ -134,7 +135,7 @@ export function BouquetSummary({ selection, totalPrice, saving, onAdd }: Bouquet
             onClick={onAdd}
           >
             Přidat do košíku
-            <ShoppingBag className="w-5 h-5 ml-2 group-hover:scale-110 transition-transform" />
+            <ShoppingBag aria-hidden="true" className="size-5 ml-2 group-hover:scale-110 transition-transform" />
           </Button>
         </div>
 

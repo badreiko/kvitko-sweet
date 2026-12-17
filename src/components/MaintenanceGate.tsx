@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Mail, MapPin, Phone, Wrench } from 'lucide-react';
+import { ShopIcon } from '@/components/ShopIcon';
 import { useAuth } from '@/context/AuthContext';
 import { useFulfillment } from '@/context/FulfillmentContext';
 import { useSiteTheme } from '@/context/SiteThemeContext';
@@ -47,7 +47,7 @@ function MaintenanceScreen({
     <main className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
       <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-8 sm:p-10 text-center shadow-sm space-y-6">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <Wrench className="h-7 w-7" aria-hidden="true" />
+          <ShopIcon name="maintenance" className="h-7 w-7" />
         </div>
         <div className="space-y-3">
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
@@ -70,7 +70,7 @@ function MaintenanceScreen({
                   href={`tel:${cleanPhone.replace(/\s+/g, '')}`}
                   className="inline-flex items-center gap-2 text-foreground hover:text-primary transition-colors"
                 >
-                  <Phone className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+                  <ShopIcon name="phone" className="size-5" />
                   <span>{cleanPhone}</span>
                 </a>
               )}
@@ -79,13 +79,13 @@ function MaintenanceScreen({
                   href={`mailto:${cleanEmail}`}
                   className="inline-flex items-center gap-2 text-foreground hover:text-primary transition-colors"
                 >
-                  <Mail className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+                  <ShopIcon name="email" className="size-5" />
                   <span>{cleanEmail}</span>
                 </a>
               )}
               {cleanAddress && (
                 <p className="inline-flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+                  <ShopIcon name="address" className="size-5" />
                   <span>{cleanAddress}</span>
                 </p>
               )}

@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, User, ArrowRight } from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { ArrowRight } from 'lucide-react';
 import { format } from "date-fns";
 import { cs } from "date-fns/locale";
 import { BlogPost as FirestoreBlogPost } from "@/firebase/services/blogService";
@@ -67,7 +68,7 @@ export function BlogPostCard({ post, featured = false }: BlogPostCardProps) {
         <CardContent className={`p-6 flex flex-col flex-1 min-w-0 justify-center ${featured ? "sm:p-10" : ""}`}>
           <div className="flex items-center text-xs font-medium text-muted-foreground gap-4 mb-4 uppercase tracking-wider flex-wrap">
             <div className="flex items-center">
-              <Calendar className="h-3.5 w-3.5 mr-1.5" />
+              <ShopIcon name="calendar" className="size-5 mr-1.5" />
               <span>{post.publishedAt ? formatDate(post.publishedAt) : formatDate(post.createdAt)}</span>
             </div>
             <div className="flex items-center">
@@ -92,7 +93,7 @@ export function BlogPostCard({ post, featured = false }: BlogPostCardProps) {
 
           <div className="mt-auto pt-4 flex items-center justify-between border-t border-border/50">
             <div className="flex items-center text-sm font-medium">
-              <User className="h-4 w-4 mr-2 text-muted-foreground" />
+              <ShopIcon name="profile" className="size-5 mr-2" />
               <span>{post.author}</span>
             </div>
             <span className="text-primary text-sm font-semibold flex items-center gap-1 group-hover:gap-2 transition-all">

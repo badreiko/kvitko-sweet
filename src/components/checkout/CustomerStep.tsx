@@ -1,4 +1,4 @@
-import { MapPin } from 'lucide-react';
+import { ShopIcon } from '@/components/ShopIcon';
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,7 +10,7 @@ export function CustomerStep({ form, handleInputChange, updateForm, pickup }: Ch
     <div className="flex-1">
       <div className="mb-8">
         <h2 className="text-2xl font-serif font-bold flex items-center gap-2">
-          <MapPin className="h-6 w-6 text-primary" /> Vaše kontaktní údaje
+          <ShopIcon name="address" className="size-7" /> Vaše kontaktní údaje
         </h2>
         <p className="text-muted-foreground mt-2">Abychom vás mohli kontaktovat ohledně vaší objednávky.</p>
       </div>

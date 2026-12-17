@@ -1,6 +1,6 @@
 import { storeAddress } from '@/lib/fulfillment';
 import { ShopHours } from '@/components/ShopHours';
-import { Truck, Store as StoreIcon } from 'lucide-react';
+import { ShopIcon } from '@/components/ShopIcon';
 import { motion } from 'framer-motion';
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -164,7 +164,7 @@ export function DeliveryStep({ form, updateForm, stores, ...rest }: DeliveryProp
       <div className="flex-1 space-y-6">
         {!rest.deliveryZones.length ? <>
           <h2 className="text-2xl font-serif font-bold flex items-center gap-2">
-            <StoreIcon className="size-6 text-primary" /> Osobní odběr
+            <ShopIcon name="pickup" className="size-6" /> Osobní odběr
           </h2>
           <PickupStores form={form} updateForm={updateForm} stores={stores} />
         </> : <DeliveryZones form={form} updateForm={updateForm} {...rest} />}
@@ -175,7 +175,7 @@ export function DeliveryStep({ form, updateForm, stores, ...rest }: DeliveryProp
     <div className="flex-1">
       <div className="mb-8">
         <h2 className="text-2xl font-serif font-bold flex items-center gap-2">
-          <Truck className="h-6 w-6 text-primary" /> Zvolte způsob doručení
+          <ShopIcon name="delivery" className="size-7" /> Zvolte způsob doručení
         </h2>
         <p className="text-muted-foreground mt-2">Jak se k vám květiny dostanou?</p>
       </div>
@@ -188,7 +188,7 @@ export function DeliveryStep({ form, updateForm, stores, ...rest }: DeliveryProp
             : 'border-border/50 hover:border-primary/50 bg-background hover:shadow-sm'
             }`}>
           <input type="radio" className="sr-only" name="deliveryType" value="delivery" checked={deliveryType === 'delivery'} onChange={() => updateForm({ deliveryType: 'delivery' })} />
-          <Truck className={`h-8 w-8 ${deliveryType === 'delivery' ? 'text-primary' : 'text-muted-foreground'}`} />
+          <ShopIcon name="delivery" className="size-9" />
           <span className={`font-semibold text-lg ${deliveryType === 'delivery' ? 'text-primary' : 'text-foreground'}`}>
             Doručení kurýrem
           </span>
@@ -201,7 +201,7 @@ export function DeliveryStep({ form, updateForm, stores, ...rest }: DeliveryProp
           <input type="radio" className="sr-only" name="deliveryType" value="pickup" checked={deliveryType === 'pickup'} onChange={() => {
             updateForm({ deliveryType: 'pickup', selectedZone: '' });
           }} />
-          <StoreIcon className={`h-8 w-8 ${deliveryType === 'pickup' ? 'text-primary' : 'text-muted-foreground'}`} />
+          <ShopIcon name="pickup" className="size-9" />
           <span className={`font-semibold text-lg ${deliveryType === 'pickup' ? 'text-primary' : 'text-foreground'}`}>
             Osobní odběr
           </span>

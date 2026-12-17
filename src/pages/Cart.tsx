@@ -7,7 +7,8 @@ import { useCart } from '@/context/CartContext';
 import { productLimit } from '@/lib/cartUtils';
 import { lineTotal } from '@/lib/pricing.mjs';
 import Layout from "@/components/layout/Layout";
-import { Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
+import { ShopIcon } from '@/components/ShopIcon';
+import { Trash2, ArrowRight } from 'lucide-react';
 
 export default function Cart() {
   const { delivery, label, stores } = useFulfillment();
@@ -17,7 +18,7 @@ export default function Cart() {
     return (
       <Layout>
         <div className="container-custom py-16 text-center">
-          <ShoppingBag aria-hidden="true" className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
+          <ShopIcon name="bag" className="h-16 w-16 mx-auto mb-4" />
           <h1 className="text-2xl font-bold mb-4">Váš košík je prázdný</h1>
           <p className="text-muted-foreground max-w-md mx-auto mb-8">
             Vypadá to, že jste si zatím nic nevybrali. Prozkoumejte náš katalog a objevte krásné květiny.

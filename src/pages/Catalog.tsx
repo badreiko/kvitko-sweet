@@ -1,7 +1,8 @@
 import { useFulfillment } from '@/context/FulfillmentContext';
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowRight, Search, SlidersHorizontal, X } from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { ArrowRight, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
@@ -187,7 +188,7 @@ export default function Catalog() {
                 className="relative flex-1 min-w-[200px] max-w-sm"
                 onSubmit={event => { event.preventDefault(); update({ query: searchDraft.trim() }); }}
               >
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <ShopIcon name="search" className="absolute left-2.5 top-1/2 size-5 -translate-y-1/2" />
                 <Input
                   type="search"
                   value={searchDraft}

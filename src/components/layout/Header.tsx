@@ -2,7 +2,8 @@ import { useFulfillment } from '@/context/FulfillmentContext';
 import { useSiteTheme } from '@/context/SiteThemeContext';
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Menu, X, ShoppingCart, User, Search, LogOut } from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { Menu, X } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
@@ -161,14 +162,14 @@ const Header = () => {
               onClick={() => setIsSearchOpen(!isSearchOpen)}
               aria-label="Hledat"
             >
-              <Search aria-hidden="true" className="h-5 w-5" />
+              <ShopIcon name="search" className="size-6" />
             </Button>
 
             {user ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" aria-label="Můj účet">
-                    <User aria-hidden="true" className="h-5 w-5" />
+                    <ShopIcon name="profile" className="size-6" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
@@ -193,7 +194,7 @@ const Header = () => {
                     className="text-destructive focus:text-destructive"
                     onClick={handleLogout}
                   >
-                    <LogOut aria-hidden="true" className="mr-2 h-4 w-4" />
+                    <ShopIcon name="logout" className="mr-2 size-5" />
                     <span>Odhlásit se</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -201,14 +202,14 @@ const Header = () => {
             ) : (
               <Button asChild variant="ghost" size="icon" aria-label="Můj účet">
                 <Link to="/login">
-                  <User aria-hidden="true" className="h-5 w-5" />
+                  <ShopIcon name="profile" className="size-6" />
                 </Link>
               </Button>
             )}
 
             <CartDrawer open={isCartOpen} onOpenChange={setIsCartOpen}>
               <Button variant="ghost" size="icon" className="relative" aria-label="Košík">
-                <ShoppingCart aria-hidden="true" className="h-5 w-5" />
+                <ShopIcon name="cart" className="size-6" />
                 {itemsCount > 0 && (
                   <Badge className="shop-count absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs">
                     {itemsCount}
@@ -241,7 +242,7 @@ const Header = () => {
                     <div className="mb-6 p-4 bg-muted rounded-lg">
                       <div className="flex items-center">
                         <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center mr-3">
-                          <User aria-hidden="true" className="h-5 w-5 text-primary" />
+                          <ShopIcon name="profile" className="size-6" />
                         </div>
                         <div>
                           <p className="font-medium">{user.displayName || 'Uživatel'}</p>
@@ -305,7 +306,7 @@ const Header = () => {
                             to="/account"
                             onClick={() => setIsMobileMenuOpen(false)}
                           >
-                            <User aria-hidden="true" className="mr-2 h-4 w-4" />
+                            <ShopIcon name="profile" className="mr-2 size-5" />
                             Můj účet
                           </Link>
                         </Button>
@@ -317,7 +318,7 @@ const Header = () => {
                             setIsMobileMenuOpen(false);
                           }}
                         >
-                          <LogOut aria-hidden="true" className="mr-2 h-4 w-4" />
+                          <ShopIcon name="logout" className="mr-2 size-5" />
                           Odhlásit se
                         </Button>
                       </>
@@ -327,7 +328,7 @@ const Header = () => {
                           to="/login"
                           onClick={() => setIsMobileMenuOpen(false)}
                         >
-                          <User aria-hidden="true" className="mr-2 h-4 w-4" />
+                          <ShopIcon name="profile" className="mr-2 size-5" />
                           Přihlásit se
                         </Link>
                       </Button>
@@ -336,7 +337,7 @@ const Header = () => {
                       setIsMobileMenuOpen(false);
                       setIsCartOpen(true);
                     }}>
-                        <ShoppingCart aria-hidden="true" className="mr-2 h-4 w-4" />
+                        <ShopIcon name="cart" className="mr-2 size-5" />
                         Košík
                         {itemsCount > 0 && (
                           <Badge className="ml-2 bg-secondary text-secondary-foreground hover:bg-secondary/80">{itemsCount}</Badge>
@@ -353,7 +354,7 @@ const Header = () => {
         {isSearchOpen && (
           <form onSubmit={handleSearchSubmit} className="mt-4 animate-fade-in">
             <div className="relative">
-              <Search aria-hidden="true" className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <ShopIcon name="search" className="absolute left-2.5 top-1/2 transform -translate-y-1/2 size-5" />
               <Input
                 aria-label="Hledat produkty" placeholder="Hledat produkty..."
                 className="pl-10 pr-10"

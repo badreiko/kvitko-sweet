@@ -2,7 +2,8 @@ import { useFulfillment } from '@/context/FulfillmentContext';
 // src/components/StickyMobileCTA.tsx
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowRight, Store, Truck } from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { ArrowRight } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/context/CartContext";
 import { useSiteTheme } from "@/context/SiteThemeContext";
@@ -19,7 +20,6 @@ import { useSiteTheme } from "@/context/SiteThemeContext";
  */
 export function StickyMobileCTA() {
   const { delivery } = useFulfillment();
-  const FulfillmentIcon = delivery ? Truck : Store;
   const [visible, setVisible] = useState(false);
   const location = useLocation();
   const { cart } = useCart();
@@ -78,7 +78,7 @@ export function StickyMobileCTA() {
           <div className="flex items-center gap-2 text-xs text-muted-foreground flex-1 min-w-0">
             <div className="w-2 h-2 rounded-full bg-primary animate-pulse shrink-0" />
             <div className="flex items-center gap-1.5 min-w-0">
-              <FulfillmentIcon className="h-3.5 w-3.5 text-primary shrink-0" />
+              <ShopIcon name={delivery ? 'delivery' : 'pickup'} className="size-5" />
               <span className="truncate">{delivery ? 'Květiny s doručením' : 'Květiny v Nuslích'}</span>
             </div>
           </div>

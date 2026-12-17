@@ -1,6 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { AlertTriangle } from 'lucide-react';
+import { ShopIcon } from '@/components/ShopIcon';
 import { logger } from '@/lib/logger';
 
 interface Props {
@@ -33,7 +33,7 @@ class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="min-h-screen flex items-center justify-center bg-background">
           <div className="text-center p-8 max-w-md mx-auto">
-            <AlertTriangle className="h-16 w-16 text-destructive mx-auto mb-4" />
+            <ShopIcon name="warning" className="h-16 w-16 mx-auto mb-4" />
             <h1 className="text-2xl font-bold mb-2">Něco se pokazilo</h1>
             <p className="text-muted-foreground mb-6">
               Omlouváme se, došlo k neočekávané chybě. Zkuste prosím obnovit stránku.

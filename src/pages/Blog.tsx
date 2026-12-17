@@ -3,7 +3,8 @@ import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, Loader2 } from "lucide-react";
+import { ShopIcon } from '@/components/ShopIcon';
+import { Loader2 } from 'lucide-react';
 import Layout from "@/components/layout/Layout";
 import { format } from "date-fns";
 import { cs } from "date-fns/locale";
@@ -149,7 +150,7 @@ export default function Blog() {
 
           {/* Search Input */}
           <div className="relative w-full sm:w-auto shrink-0 group">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
+            <ShopIcon name="search" className="absolute left-2.5 top-1/2 transform -translate-y-1/2 size-5" />
             <Input
               placeholder="Hledat články..."
               className="pl-9 rounded-full bg-background/50 border-border/50 focus-visible:ring-1 focus-visible:ring-primary w-full sm:w-[250px] transition-all hover:bg-background/80"
