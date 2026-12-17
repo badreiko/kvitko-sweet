@@ -68,7 +68,7 @@ import {
 import { ItemType } from "@/firebase/services/bouquetFlowerService";
 import { storage } from "@/firebase/config";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { compressImage, readImageDimensions, formatFileSize, validateImageFile } from "@/utils/imageCompression";
+import { compressImage, readImageDimensions, formatFileSize, validateImageFile, IMAGE_UPLOAD_METADATA } from "@/utils/imageCompression";
 import { checkAspect } from "@/utils/aspectRatio";
 
 // Пустая форма цветка. Одна фабрика для начального состояния и всех
@@ -221,7 +221,7 @@ const Flowers: FC = () => {
       });
 
       const imageRef = ref(storage, `flowers/${flowerId}.webp`);
-      await uploadBytes(imageRef, compressed.file);
+      await uploadBytes(imageRef, compressed.file, IMAGE_UPLOAD_METADATA);
       setUploadProgress(85);
       const baseUrl = await getDownloadURL(imageRef);
       // Cache-busting (см. productService): детерминированный путь требует

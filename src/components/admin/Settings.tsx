@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import { ImageUploadHint } from "@/components/admin/ImageUploadHint";
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { storage } from "@/firebase/config";
-import { compressImage, formatFileSize } from "@/utils/imageCompression";
+import { compressImage, formatFileSize, IMAGE_UPLOAD_METADATA } from "@/utils/imageCompression";
 import { HeroSettingsEditor } from "@/components/admin/HeroSettingsEditor";
 import { useSiteTheme } from "@/context/SiteThemeContext";
 import { conflictingPeriods, HERO_THEME_LABELS, normalizeHeroSettings, resolveHeroTheme } from "@/lib/heroTheme";
@@ -163,7 +163,7 @@ const Settings: FC = () => {
       // Загружаем в Firebase Storage
       const fileName = `${sectionKey}_${Date.now()}.webp`;
       const storageRef = ref(storage, `settings/section-images/${fileName}`);
-      await uploadBytes(storageRef, result.file);
+      await uploadBytes(storageRef, result.file, IMAGE_UPLOAD_METADATA);
       const url = await getDownloadURL(storageRef);
 
       // Добавляем к массиву изображений
@@ -232,7 +232,7 @@ const Settings: FC = () => {
         fileType: 'image/webp',
       });
       uploadedRef = ref(storage, `settings/hero/${theme}/${field}-${crypto.randomUUID()}.webp`);
-      await uploadBytes(uploadedRef, result.file, { contentType: 'image/webp' });
+      await uploadBytes(uploadedRef, result.file, IMAGE_UPLOAD_METADATA);
       const url = await getDownloadURL(uploadedRef);
       await updateHeroThemeImage(theme, field, url);
       // Функциональное обновление: черновик текста, набранный во время загрузки, не теряется.

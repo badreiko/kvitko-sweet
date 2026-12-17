@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { readImageDimensions, validateImageFile } from "@/utils/imageCompression";
+import { readImageDimensions, validateImageFile, MAX_IMAGE_MB } from "@/utils/imageCompression";
 import { checkAspect } from "@/utils/aspectRatio";
 import { ImageUploadHint } from "@/components/admin/ImageUploadHint";
 import { FocalPointPicker, FocalPoint } from "@/components/admin/FocalPointPicker";
@@ -372,7 +372,7 @@ const Categories: FC = () => {
                           Нажмите для выбора изображения
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          PNG, JPG, WEBP (до 5MB)
+                          PNG, JPG, WEBP (до {MAX_IMAGE_MB} МБ)
                         </p>
                       </div>
                       <Input

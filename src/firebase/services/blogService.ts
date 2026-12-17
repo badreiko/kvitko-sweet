@@ -16,7 +16,7 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../config';
-import { compressBlogImage, formatFileSize, ImageOrientation } from '@/utils/imageCompression';
+import { compressBlogImage, formatFileSize, ImageOrientation, IMAGE_UPLOAD_METADATA } from '@/utils/imageCompression';
 
 // Определение типов
 export interface BlogPost {
@@ -167,7 +167,7 @@ export const createPost = async (
 
         // Загружаем сжатый файл
         await uploadBytes(imageRef, compressedResult.file, {
-          contentType: 'image/webp',
+          ...IMAGE_UPLOAD_METADATA,
           customMetadata: {
             'postId': docRef.id,
             'originalSize': String(compressedResult.originalSize),
@@ -243,7 +243,7 @@ export const updatePost = async (
         // Загружаем новое изображение
         const imageRef = ref(storage, `blog/${postId}.webp`);
         await uploadBytes(imageRef, compressedResult.file, {
-          contentType: 'image/webp',
+          ...IMAGE_UPLOAD_METADATA,
           customMetadata: {
             'postId': postId,
             'originalSize': String(compressedResult.originalSize),

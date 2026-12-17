@@ -295,9 +295,21 @@ export function isSupportedImageFormat(file: File): boolean {
 
 export default compressImage;
 
+/** Предел исходного файла. В Storage попадает уже сжатая копия, её размер ограничивают правила Storage. */
+export const MAX_IMAGE_MB = 20;
+
+/**
+ * Метаданные загрузки фото. Браузер хранит копию год: при замене фото ссылка
+ * всегда новая (параметр v или уникальное имя файла), старая копия не показывается.
+ */
+export const IMAGE_UPLOAD_METADATA = {
+    contentType: 'image/webp',
+    cacheControl: 'public, max-age=31536000, immutable',
+};
+
 /** Validate original uploads before compression or Storage access. */
 export function validateImageFile(file: File): string | null {
     if (!file.type.startsWith('image/')) return 'Soubor musí být obrázek.';
-    if (file.size > 5 * 1024 * 1024) return 'Obrázek je příliš velký. Maximální velikost je 5 MB.';
+    if (file.size > MAX_IMAGE_MB * 1024 * 1024) return `Obrázek je příliš velký. Maximální velikost je ${MAX_IMAGE_MB} MB.`;
     return null;
 }

@@ -16,7 +16,7 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../config';
-import { compressProductImage, compressProductLayer, formatFileSize, ImageOrientation, validateImageFile } from '@/utils/imageCompression';
+import { compressProductImage, compressProductLayer, formatFileSize, ImageOrientation, validateImageFile, IMAGE_UPLOAD_METADATA } from '@/utils/imageCompression';
 import { slugify } from '@/utils/slugify';
 import { generateUniqueSlug } from '@/lib/uniqueSlug';
 
@@ -268,7 +268,7 @@ export const addProduct = async (
       console.log(`[ProductService] Сжато: ${formatFileSize(compressedResult.compressedSize)} (${compressedResult.compressionRatio.toFixed(1)}%)`);
 
       const imageRef = ref(storage, `products/${docRef.id}.webp`);
-      await uploadBytes(imageRef, compressedResult.file);
+      await uploadBytes(imageRef, compressedResult.file, IMAGE_UPLOAD_METADATA);
       const baseUrl = await getDownloadURL(imageRef);
       // Cache-busting: при обновлении путь storage детерминированный, поэтому
       // браузер/CDN могут отдать старую кэшированную картинку. Версия по
@@ -319,7 +319,7 @@ export const updateProduct = async (
 
       // Загружаем новое изображение
       const imageRef = ref(storage, `products/${productId}.webp`);
-      await uploadBytes(imageRef, compressedResult.file);
+      await uploadBytes(imageRef, compressedResult.file, IMAGE_UPLOAD_METADATA);
       const baseUrl = await getDownloadURL(imageRef);
       const imageUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
 
@@ -363,7 +363,7 @@ export const uploadProductDepthLayer = async (
   const compressed = await compressProductLayer(file);
   console.log(`[ProductService] Слой ${layer}: ${formatFileSize(compressed.compressedSize)}`);
   const layerRef = ref(storage, depthLayerPath(productId, layer));
-  await uploadBytes(layerRef, compressed.file);
+  await uploadBytes(layerRef, compressed.file, IMAGE_UPLOAD_METADATA);
   const baseUrl = await getDownloadURL(layerRef);
   return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
 };

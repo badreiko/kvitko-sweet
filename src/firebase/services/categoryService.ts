@@ -14,7 +14,7 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../config';
-import { compressCategoryImage, formatFileSize, ImageOrientation, validateImageFile } from '@/utils/imageCompression';
+import { compressCategoryImage, formatFileSize, ImageOrientation, validateImageFile, IMAGE_UPLOAD_METADATA } from '@/utils/imageCompression';
 
 // Константы для коллекций
 const CATEGORIES_COLLECTION = 'categories';
@@ -142,7 +142,7 @@ export const addCategory = async (
       console.log(`[CategoryService] Сжато: ${formatFileSize(compressedResult.compressedSize)}`);
 
       const imageRef = ref(storage, `categories/${docRef.id}.webp`);
-      await uploadBytes(imageRef, compressedResult.file);
+      await uploadBytes(imageRef, compressedResult.file, IMAGE_UPLOAD_METADATA);
       const baseUrl = await getDownloadURL(imageRef);
       const imageUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
 
@@ -184,7 +184,7 @@ export const updateCategory = async (
 
       // Загружаем новое изображение
       const imageRef = ref(storage, `categories/${categoryId}.webp`);
-      await uploadBytes(imageRef, compressedResult.file);
+      await uploadBytes(imageRef, compressedResult.file, IMAGE_UPLOAD_METADATA);
       const baseUrl = await getDownloadURL(imageRef);
       const imageUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
 

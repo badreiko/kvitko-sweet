@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../config';
-import { compressImage, validateImageFile } from '@/utils/imageCompression';
+import { compressImage, validateImageFile, IMAGE_UPLOAD_METADATA } from '@/utils/imageCompression';
 
 // Константы для коллекций
 const FLOWERS_COLLECTION = 'flowers';
@@ -146,7 +146,7 @@ export const addFlower = async (flower: Omit<Flower, 'id'>, imageFile?: File): P
     if (imageFile) {
       const imageRef = ref(storage, `flowers/${docRef.id}.webp`);
       const compressed = await compressImage(imageFile, { maxSizeMB: 0.5, maxWidthOrHeight: 1200, quality: 0.85, fileType: 'image/webp' });
-      await uploadBytes(imageRef, compressed.file);
+      await uploadBytes(imageRef, compressed.file, IMAGE_UPLOAD_METADATA);
       const baseUrl = await getDownloadURL(imageRef);
       const imageUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
       
@@ -185,7 +185,7 @@ export const updateFlower = async (
       // Загружаем новое изображение
       const imageRef = ref(storage, `flowers/${flowerId}.webp`);
       const compressed = await compressImage(imageFile, { maxSizeMB: 0.5, maxWidthOrHeight: 1200, quality: 0.85, fileType: 'image/webp' });
-      await uploadBytes(imageRef, compressed.file);
+      await uploadBytes(imageRef, compressed.file, IMAGE_UPLOAD_METADATA);
       const baseUrl = await getDownloadURL(imageRef);
       const imageUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
       

@@ -15,7 +15,7 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../config';
-import { compressImage, formatFileSize } from '@/utils/imageCompression';
+import { compressImage, formatFileSize, IMAGE_UPLOAD_METADATA } from '@/utils/imageCompression';
 
 // Константы для коллекций
 const TESTIMONIALS_COLLECTION = 'testimonials';
@@ -169,7 +169,7 @@ export const addTestimonial = async (
             // Загружаем сжатое изображение
             const timestamp = Date.now();
             const imageRef = ref(storage, `testimonials/${docRef.id}/${timestamp}.webp`);
-            await uploadBytes(imageRef, compressionResult.file);
+            await uploadBytes(imageRef, compressionResult.file, IMAGE_UPLOAD_METADATA);
             const imageUrl = await getDownloadURL(imageRef);
 
             // Обновляем документ с URL изображения
@@ -228,7 +228,7 @@ export const updateTestimonial = async (
             // Загружаем новое изображение
             const timestamp = Date.now();
             const imageRef = ref(storage, `testimonials/${id}/${timestamp}.webp`);
-            await uploadBytes(imageRef, compressionResult.file);
+            await uploadBytes(imageRef, compressionResult.file, IMAGE_UPLOAD_METADATA);
             const imageUrl = await getDownloadURL(imageRef);
 
             // Добавляем URL в данные для обновления

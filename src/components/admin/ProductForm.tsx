@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/card";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { toast } from "sonner";
-import { readImageDimensions, validateImageFile } from "@/utils/imageCompression";
+import { readImageDimensions, validateImageFile, MAX_IMAGE_MB } from "@/utils/imageCompression";
 import { checkAspect } from "@/utils/aspectRatio";
 import { ImageUploadHint } from "@/components/admin/ImageUploadHint";
 import { FocalPointPicker, FocalPoint } from "@/components/admin/FocalPointPicker";
@@ -658,7 +658,7 @@ export default function ProductForm() {
                           Přetáhněte obrázek sem nebo klikněte pro výběr
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          PNG, JPG nebo WEBP, maximálně 5MB
+                          PNG, JPG nebo WEBP, maximálně {MAX_IMAGE_MB} MB
                         </p>
                       </div>
                       <Input
