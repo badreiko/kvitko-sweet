@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { currentSeason, HERO_HOLIDAY_DEFAULTS, heroRatio, heroSceneOf, holidayTheme, isHeroThemeReady, nearestHeroRatio, normalizeHeroSettings, parseDayMonth, readThemePreview, resolveHeroTheme } from './heroTheme';
+import { currentSeason, HERO_HOLIDAY_DEFAULTS, heroRatio, heroSceneOf, holidayTheme, isHeroThemeReady, nearestHeroRatio, normalizeHeroSettings, parseDayMonth, presentationCount, readThemePreview, resolveHeroTheme } from './heroTheme';
 
 const image = 'https://example.test/hero.webp';
 
 describe('hero theme selection', () => {
+  it('keeps a chosen product count of a theme and falls back to 8', () => {
+    const saved = (count?: number) => normalizeHeroSettings({ presentations: { winter: { style: 'seasonal', optimized: true, pins: [], count } } }).presentations?.winter;
+    expect(saved(12)).toEqual({ style: 'seasonal', optimized: true, pins: [], count: 12 });
+    expect(saved(5)).toEqual({ style: 'seasonal', optimized: true, pins: [] });
+    expect([saved(4), saved(), saved(5), undefined].map(presentationCount)).toEqual([4, 8, 8, 8]);
+  });
+
   it('keeps the whole bouquet when a missing seasonal image falls back to the base theme', () => {
     const date = new Date('2026-12-16T12:00:00Z');
     const settings = { mode: 'auto' as const, themes: { autumn: { desktopImage: image } } };

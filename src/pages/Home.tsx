@@ -7,6 +7,7 @@ import { optimizedHomePage } from '@/lib/optimizedPreview';
 import { useHomeData } from '@/hooks/useHomeData';
 import { normalizeHomePage, deliveryLabel, type HomeBlock } from '@/lib/homePage';
 import { HomeHero, HomeClosing } from '@/components/home/HomeHero';
+import { presentationCount } from '@/lib/heroTheme';
 import { HomeBenefits } from '@/components/home/HomeBenefits';
 import { HomeProducts } from '@/components/home/HomeProducts';
 import { HomeCategories } from '@/components/home/HomeCategories';
@@ -21,11 +22,12 @@ export default function Home() {
   const { settings, cachedHomePage, hero, presentation, previewDisplay } = useSiteTheme();
   const hasLayout = Boolean(settings || cachedHomePage);
   const optimized = presentation?.optimized;
+  const count = presentationCount(presentation);
   const photo = settings?.sectionImages?.deliverySection?.[0];
   const page = useMemo(() => {
     const base = settings ? normalizeHomePage(settings.homePage) : normalizeHomePage(cachedHomePage);
-    return optimized ? optimizedHomePage(base, settings?.deliveryEnabled, photo) : base;
-  }, [settings, cachedHomePage, optimized, photo]);
+    return optimized ? optimizedHomePage(base, settings?.deliveryEnabled, photo, count) : base;
+  }, [settings, cachedHomePage, optimized, photo, count]);
   const { categories, reviews, posts, zones, loadingProducts, featured, occasions, destinations,
     loadingFlowers, flowers, visible, loading } = useHomeData(page, false,
       presentation?.optimized ? { themeId: hero.themeId, pins: presentation.pins } : undefined);

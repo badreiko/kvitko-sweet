@@ -42,6 +42,9 @@ export interface ProductDepthEffect {
 // Определение интерфейса Product
 export type ProductUpdate = { [K in keyof Product]?: Product[K] | FieldValue };
 
+/** Сезон или праздник товара. 'all' — круглый год. */
+export type ProductSeason = 'spring' | 'summer' | 'autumn' | 'winter' | 'halloween' | 'christmas' | 'all';
+
 export interface Product {
   id: string;
   name: string;
@@ -70,6 +73,8 @@ export interface Product {
    * Пример: ['birthday', 'thanks', 'general']
    */
   occasions?: string[];
+  /** Сезоны, отмеченные в админке. Пусто — товар подходит любому сезону, но идёт после отмеченных. */
+  seasons?: ProductSeason[];
   depthEffect?: ProductDepthEffect;
   createdAt: Date;
 }

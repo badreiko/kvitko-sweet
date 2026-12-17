@@ -35,8 +35,8 @@ export function useHomeData(page: HomePageSettings, editing = false, seasonal?: 
     [products.data, categories.data, page]);
   const { themeId, pins } = seasonal ?? {};
   const picks = useMemo(() => themeId && pins
-    ? previewProducts(products.data ?? [], categories.data ?? [], themeId, pins)
-    : [], [products.data, categories.data, themeId, pins]);
+    ? previewProducts(products.data ?? [], categories.data ?? [], themeId, pins, page.productCount)
+    : [], [products.data, categories.data, themeId, pins, page.productCount]);
   const featured = picks.length ? picks : selection.featured;
   const posts = homeArticles(blog.data ?? [], page);
   const counts: HomeCounts = {

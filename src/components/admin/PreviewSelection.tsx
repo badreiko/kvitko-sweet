@@ -1,5 +1,6 @@
 import type { Category } from '@/firebase/services/categoryService';
 import type { Product } from '@/firebase/services/productService';
+import { PRESENTATION_COUNTS } from '@/lib/heroTheme';
 import { ProductPicker } from './HomePageEditor';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -11,8 +12,9 @@ export interface PreviewCatalog {
   setPhoto: (url?: string) => void;
 }
 
-export function PreviewSelection({ catalog, picks, pins, setPins, close, pickup }: {
+export function PreviewSelection({ catalog, picks, pins, setPins, count, setCount, close, pickup }: {
   catalog: PreviewCatalog; picks: Product[]; pins: string[]; setPins: (ids: string[]) => void;
+  count: number; setCount: (count: number) => void;
   close: () => void; pickup: boolean;
 }) {
   return (
@@ -21,9 +23,15 @@ export function PreviewSelection({ catalog, picks, pins, setPins, close, pickup 
         <h3 className="font-semibold">Подборка этой темы</h3>
         <Button type="button" size="sm" onClick={close}>Готово</Button>
       </div>
-      <p className="text-sm text-muted-foreground">Закрепите до четырёх товаров в нужном порядке. Остальные подбираются автоматически из каталога по названию, описанию, категории и меткам.</p>
+      <p className="text-sm text-muted-foreground">Закрепите до четырёх товаров в нужном порядке. Остальные подбираются сами по полю «Sezóna» в карточке товара: сначала сезон темы, потом круглогодичные, потом товары без отметки. Товары только другого сезона не показываются.</p>
+      <label className="flex items-center gap-3 text-sm">Товаров в блоке
+        <select className="rounded-md border bg-background p-2" value={count} onChange={e => setCount(Number(e.target.value))}>
+          {PRESENTATION_COUNTS.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+      </label>
+      {picks.length < count && <p className="text-xs text-muted-foreground">Сейчас подходит {picks.length}. Блок дополнится, когда в каталоге появятся новые товары.</p>}
       <div className="text-sm">
-        <ProductPicker seasonal page={{ pins, productCount: 4 }} products={catalog.products} featured={picks}
+        <ProductPicker seasonal page={{ pins, productCount: count }} products={catalog.products} featured={picks}
           update={patch => { if (patch.pins) setPins(patch.pins); }} />
         {!picks.length && <p>Нет совпадений. Останутся доступные товары обычной витрины.</p>}
       </div>

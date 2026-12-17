@@ -55,6 +55,8 @@ export interface ThemePresentation {
     style: 'base' | 'seasonal' | 'festive';
     optimized: boolean;
     pins: string[];
+    /** Сколько товаров показывать в подборке темы: 4, 8 или 12. Нет значения — 8. */
+    count?: number;
 }
 
 /** Период праздника в формате MM-DD (по времени Праги), включительно. */

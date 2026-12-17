@@ -237,10 +237,19 @@ function normalizePeriod(value: Partial<HeroHolidayPeriod> | undefined, fallback
   };
 }
 
+export const PRESENTATION_COUNTS = [4, 8, 12];
+
+export function presentationCount(value?: Pick<ThemePresentation, 'count'>): number {
+  return value?.count && PRESENTATION_COUNTS.includes(value.count) ? value.count : 8;
+}
+
 function normalizePresentation(value?: ThemePresentation): ThemePresentation | undefined {
   if (!value || !['seasonal', 'festive', 'base'].includes(value.style)) return undefined;
   const ids = Array.isArray(value.pins) ? value.pins.filter(id => typeof id === 'string' && id.trim()) : [];
-  return { style: value.style, optimized: value.optimized === true, pins: [...new Set(ids)].slice(0, 4) };
+  return {
+    style: value.style, optimized: value.optimized === true, pins: [...new Set(ids)].slice(0, 4),
+    ...(value.count && PRESENTATION_COUNTS.includes(value.count) && { count: value.count }),
+  };
 }
 
 export function normalizeHeroSettings(value?: Partial<HeroSettings>): HeroSettings {

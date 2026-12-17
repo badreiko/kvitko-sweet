@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { productLimit } from '@/lib/cartUtils';
-import { HERO_THEME_LABELS } from '@/lib/heroTheme';
+import { HERO_THEME_LABELS, presentationCount } from '@/lib/heroTheme';
 import { deriveHomeEditorState } from '@/lib/optimizedPreview';
 import { useHomeData } from '@/hooks/useHomeData';
 import {
@@ -128,15 +128,15 @@ export function HomePageEditor({
     optimized: isOptimized,
     deliveryEnabled,
     photo: deliveryPhoto,
+    productCount: presentationCount(presentation),
   });
   const seasonal = isOptimized && presentation ? { themeId, pins: presentation.pins } : undefined;
   const { products, categories, articles, reviews, zones, loading, error, featured, counts,
     occasions, flowers, posts, visible } = useHomeData(effectivePage, true, seasonal);
   const update: Update = patch => onChange({ ...page, ...patch });
   const active = HOME_BLOCKS.length - effectivePage.hidden.length;
-  const productSlots = productsLocked && featured.length > effectivePage.productCount ? 4 : effectivePage.productCount;
   const summary: Partial<Record<HomeBlock, string>> = {
-    products: featured.length + ' из ' + productSlots + ' мест',
+    products: featured.length + ' из ' + effectivePage.productCount + ' мест',
     occasions: occasions.length + ' из ' + HOME_OCCASIONS.length + ' поводов',
     categories: categories.length + ' активных',
     reviews: reviews.length + ' в подборке',
@@ -152,7 +152,7 @@ export function HomePageEditor({
         <div className="space-y-3">
           {productsLocked && (
             <p className="text-xs text-amber-800 dark:text-amber-300">
-              Подборкой до 4 товаров управляет оптимизированная тема «{HERO_THEME_LABELS[themeId]}». Измените её в «Предпросмотр» → «Товары и фото» или переключите тему на «Исходная». Сохранённые настройки ниже остаются в запасе.
+              Подборкой до {effectivePage.productCount} товаров управляет оптимизированная тема «{HERO_THEME_LABELS[themeId]}». Измените её в «Предпросмотр» → «Товары и фото» или переключите тему на «Исходная». Сохранённые настройки ниже остаются в запасе.
             </p>
           )}
           <ProductPicker page={page} products={products} featured={featured} update={update} disabled={productsLocked} />
@@ -228,10 +228,10 @@ export function HomePageEditor({
             Для темы «{HERO_THEME_LABELS[themeId]}» включено оптимизированное оформление
           </p>
           <p className="text-amber-900/90 dark:text-amber-300/90">
-            Тема задаёт порядок блоков, скрывает «Поводы» и «Блог», фиксирует компактный вид части секций и выбирает до 4 товаров. Сохранённые настройки структуры не удаляются и вернутся при отключении.
+            Тема задаёт порядок блоков, скрывает «Поводы» и «Блог», фиксирует компактный вид части секций и выбирает товары. Сохранённые настройки структуры не удаляются и вернутся при отключении.
           </p>
           <p className="text-xs text-amber-900/80 dark:text-amber-300/80">
-            Изменить оформление можно в «Предпросмотр» → «Исходная» (вернуть полную структуру) или «Товары и фото» (настроить подборку товаров темы).
+            Изменить оформление можно в «Предпросмотр» → «Исходная» (вернуть полную структуру) или «Товары и фото» (подборка и количество товаров).
           </p>
         </div>
       )}

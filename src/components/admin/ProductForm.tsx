@@ -37,8 +37,19 @@ import {
   uploadProductDepthLayer,
   deleteProductDepthLayer,
   Product,
-  ProductDepthEffect
+  ProductDepthEffect,
+  ProductSeason
 } from "@/firebase/services";
+
+const SEASON_OPTIONS: { key: ProductSeason; label: string }[] = [
+  { key: "spring", label: "Jaro" },
+  { key: "summer", label: "Léto" },
+  { key: "autumn", label: "Podzim" },
+  { key: "winter", label: "Zima" },
+  { key: "halloween", label: "Halloween" },
+  { key: "christmas", label: "Vánoce" },
+  { key: "all", label: "Celoročně" },
+];
 
 // Определение интерфейса Product для решения проблемы с импортом
 // interface Product {
@@ -85,6 +96,7 @@ export default function ProductForm() {
     isNew: false,
     stockQuantity: undefined,
     occasions: [],
+    seasons: [],
     tags: [],
     imageUrl: ""
   });
@@ -115,6 +127,7 @@ export default function ProductForm() {
               isNew: product.isNew || false,
               stockQuantity: product.stockQuantity,
               occasions: product.occasions || [],
+              seasons: product.seasons || [],
               tags: product.tags || [],
               imageUrl: product.imageUrl
             });
@@ -166,6 +179,15 @@ export default function ProductForm() {
         ? current.filter(o => o !== key)
         : [...current, key];
       return { ...prev, occasions: next };
+    });
+  };
+
+  // «Celoročně» исключает отдельные сезоны, и наоборот.
+  const toggleSeason = (key: ProductSeason) => {
+    setProductData(prev => {
+      const current = prev.seasons || [];
+      if (current.includes(key)) return { ...prev, seasons: current.filter(s => s !== key) };
+      return { ...prev, seasons: key === 'all' ? ['all'] : [...current.filter(s => s !== 'all'), key] };
     });
   };
 
@@ -534,6 +556,34 @@ export default function ProductForm() {
                       <p className="text-xs text-muted-foreground">
                         При 1-3 покажется бейдж «Poslední X kusů» — драйвит urgency.
                       </p>
+                    </div>
+                  </div>
+
+                  {/* Сезон управляет подборкой темы «Výběr pro vás» на главной. */}
+                  <div className="space-y-2 pt-4 border-t border-border/40">
+                    <Label>Sezóna</Label>
+                    <p className="text-xs text-muted-foreground -mt-1 mb-2">
+                      Когда показывать товар в блоке «Výběr pro vás» на главной. Можно отметить несколько. Товар без отметки показывается в любом сезоне, но после отмеченных.
+                    </p>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Sezóna">
+                      {SEASON_OPTIONS.map(({ key, label }) => {
+                        const active = !!productData.seasons?.includes(key);
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => toggleSeason(key)}
+                            className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
+                              active
+                                ? "bg-primary text-primary-foreground border-primary"
+                                : "bg-background border-border hover:bg-muted"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 

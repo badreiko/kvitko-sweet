@@ -58,6 +58,15 @@ describe('PreviewPicks', () => {
     expect(html).not.toContain('/custom-bouquet');
   });
 
+  it.each([5, 8, 12])('shows all %i products in the phone grid and in the carousel', count => {
+    const items = Array.from({ length: count }, (_, i) => makeProduct(`p${i + 1}`, `Kytice ${i + 1}`));
+    const html = renderToStaticMarkup(<MemoryRouter><PreviewPicks products={items} /></MemoryRouter>);
+    expect(html.match(/href="\/product\/p\d+"/g)).toHaveLength(count * 2);
+    expect(html).toContain('Další produkty');
+    expect(previewPicksGridClass(count)).toContain('md:hidden');
+    expect(previewPicksGridClass(count).includes('last-child')).toBe(count % 2 === 1);
+  });
+
   it('renders nothing when no products are passed', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>

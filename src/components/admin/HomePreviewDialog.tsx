@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Menu, Monitor, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { HERO_THEME_LABELS } from '@/lib/heroTheme';
+import { HERO_THEME_LABELS, presentationCount } from '@/lib/heroTheme';
 import type { HeroSettings, HeroThemeId, ThemePresentation } from '@/firebase/services/settingsService';
 import { configureTheme, initialPreviewStyle, type HomePreview, type PreviewDisplay } from '@/lib/homePreview';
 import { previewProducts } from '@/lib/optimizedPreview';
@@ -67,20 +67,21 @@ export function HomePreviewDialog({ draft, theme: id, catalog, onApply }: {
   const [optimized, setOptimized] = useState(!!catalog);
   const [editing, setEditing] = useState(false);
   const [pins, setPins] = useState<string[]>([]);
+  const [count, setCount] = useState(presentationCount(current));
   const picks = useMemo(() => catalog && optimized ?
-    previewProducts(catalog.products, catalog.categories, id, pins) : [],
-    [catalog, optimized, id, pins]);
+    previewProducts(catalog.products, catalog.categories, id, pins, count) : [],
+    [catalog, optimized, id, pins, count]);
   const [style, setStyle] = useState<ThemePresentation['style']>('base');
   const shown = useMemo(() => {
     if (!catalog || !hero || id === 'default') return draft;
     return {
       ...draft,
-      heroSettings: configureTheme(hero, id, { style, optimized, pins }),
+      heroSettings: configureTheme(hero, id, { style, optimized, pins, count }),
       sectionImages: optimized && catalog.photo && !draft.deliveryEnabled
         ? { ...draft.sectionImages, deliverySection: [catalog.photo] } : draft.sectionImages,
     };
-  }, [draft, catalog, hero, id, style, optimized, pins]);
-  const changed = current && (current.style !== style || current.optimized !== optimized ||
+  }, [draft, catalog, hero, id, style, optimized, pins, count]);
+  const changed = current && (current.style !== style || current.optimized !== optimized || presentationCount(current) !== count ||
     JSON.stringify(current.pins) !== JSON.stringify(pins));
   const apply = () => {
     if (shown.heroSettings) {
@@ -95,6 +96,7 @@ export function HomePreviewDialog({ draft, theme: id, catalog, onApply }: {
         setMenu(false);
         setEditing(false);
         setPins(current?.pins ?? []);
+        setCount(presentationCount(current));
         setOptimized(current?.optimized ?? !!catalog);
         setStyle(current?.style ?? initialPreviewStyle(id));
       }
@@ -147,7 +149,7 @@ export function HomePreviewDialog({ draft, theme: id, catalog, onApply }: {
         <div className="relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)]">
           <PreviewFrame draft={shown} mobile={mobile}
             display={catalog ? { style, optimized, mobile, menu: menu ? (mobile ? 'mobile' : 'desktop') : 'closed' } : undefined} />
-          {editing && catalog && <PreviewSelection catalog={catalog} picks={picks} pins={pins} setPins={setPins}
+          {editing && catalog && <PreviewSelection catalog={catalog} picks={picks} pins={pins} setPins={setPins} count={count} setCount={setCount}
             pickup={!draft.deliveryEnabled} close={() => setEditing(false)} />}
         </div>
       </DialogContent>
