@@ -1,5 +1,4 @@
 import { useFulfillment } from '@/context/FulfillmentContext';
-import { Store } from 'lucide-react';
 import { ShopInfo } from '@/components/ShopInfo';
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
@@ -12,6 +11,7 @@ import MagneticButton from '@/components/MagneticButton';
 import { sharedThreshold, deliveryLabel } from '@/lib/homePage';
 import type { DeliveryZone } from '@/firebase/services/deliverySettingsService';
 import homeFastDeliveryIcon from '@/assets/icons/home/home-fast-delivery.webp';
+import homePickupIcon from '@/assets/icons/home/home-pickup.webp';
 import { useSiteTheme } from '@/context/SiteThemeContext';
 
 export function HomeDelivery({ zones, images, fallback, cutoff, compact }: {
@@ -111,7 +111,7 @@ export function HomeDelivery({ zones, images, fallback, cutoff, compact }: {
                 <div className="absolute bottom-5 left-5 bg-background/90 backdrop-blur-md px-4 py-3 rounded-2xl shadow-lg border border-season-line">
                   <div className="flex items-center gap-3">
                     <div className="bg-season-soft p-2.5 rounded-xl">
-                      {pickup ? <Store className="size-7 text-season-accent" /> : <img src={homeFastDeliveryIcon} alt="" aria-hidden="true" className="h-7 w-7 object-contain" />}
+                      <img src={pickup ? homePickupIcon : homeFastDeliveryIcon} alt="" aria-hidden="true" className="h-7 w-7 object-contain" />
                     </div>
                     <div>
                       <p className="font-bold text-foreground leading-tight">{pickup ? stores.length ? 'Osobní odběr' : 'Prodejna' : 'Expresní'}</p>

@@ -1,11 +1,9 @@
-import { Store } from 'lucide-react';
 import { useFulfillment } from '@/context/FulfillmentContext';
 import type { HomePageSettings } from '@/lib/homePage';
 import homeFreshFlowersIcon from '@/assets/icons/home/home-fresh-flowers.webp';
 import homeHandmadeIcon from '@/assets/icons/home/home-handmade.webp';
 import homeFastDeliveryIcon from '@/assets/icons/home/home-fast-delivery.webp';
-
-const icons = [homeFreshFlowersIcon, homeHandmadeIcon, homeFastDeliveryIcon];
+import homePickupIcon from '@/assets/icons/home/home-pickup.webp';
 
 export function HomeBenefits({ items, delivery, compact }: {
   items: HomePageSettings['benefits'];
@@ -13,6 +11,7 @@ export function HomeBenefits({ items, delivery, compact }: {
   compact: boolean;
 }) {
   const { delivery: hasDelivery } = useFulfillment();
+  const icons = [homeFreshFlowersIcon, homeHandmadeIcon, hasDelivery ? homeFastDeliveryIcon : homePickupIcon];
   return (
     <section className={`shop-benefits border-y season-band season-divider ${compact ? 'py-4' : 'py-6 md:py-10'}`}>
       <div className="container-custom">
@@ -20,7 +19,7 @@ export function HomeBenefits({ items, delivery, compact }: {
           {items.map((item, index) => (
             <div key={icons[index]} className={compact ? 'flex flex-col sm:flex-row gap-2 items-center text-center justify-center' : 'flex items-center gap-4'}>
               <div className={`benefit-icon bg-season-soft rounded-2xl shrink-0 ${compact ? 'p-1' : 'p-3'}`}>
-                {index === 2 && !hasDelivery ? <Store className="size-8 text-season-accent" /> : <img src={icons[index]} alt="" className="h-8 w-8 object-contain" />}
+                <img src={icons[index]} alt="" className="h-8 w-8 object-contain" />
               </div>
               <div className="min-w-0 break-words">
                 <h3 className={`font-serif font-bold leading-tight ${compact ? 'text-sm md:text-lg' : 'text-lg'}`}>{index === 2 && !hasDelivery ? delivery : item.title || (index === 2 ? delivery : '')}</h3>

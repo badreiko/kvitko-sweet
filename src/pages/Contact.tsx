@@ -4,12 +4,10 @@ import { getSafeMapEmbedUrl } from "@/lib/mapEmbed";
 import { useState } from "react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  MapPin,
-  Phone,
-  Mail,
-  Clock,
-} from "lucide-react";
+import contactAddressIcon from "@/assets/icons/contact/contact-address.webp";
+import contactPhoneIcon from "@/assets/icons/contact/contact-phone.webp";
+import contactEmailIcon from "@/assets/icons/contact/contact-email.webp";
+import contactHoursIcon from "@/assets/icons/contact/contact-hours.webp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +22,14 @@ import contactSendIcon from "@/assets/icons/contact/contact-send.webp";
 import contactLoadingIcon from "@/assets/icons/contact/contact-loading.webp";
 import contactSuccessIcon from "@/assets/icons/contact/contact-success.webp";
 import contactFaqChevronIcon from "@/assets/icons/contact/contact-faq-chevron.webp";
+
+function ContactInfoIcon({ src }: { src: string }) {
+  return (
+    <div className="bg-primary/10 size-11 rounded-2xl flex items-center justify-center shrink-0 mt-0.5">
+      <img src={src} alt="" className="size-8 object-contain" />
+    </div>
+  );
+}
 
 const subjects = [
   { value: "general", label: "Obecný dotaz", icon: contactSubjectGeneralIcon },
@@ -113,7 +119,7 @@ export default function Contact() {
         <div className="container-custom relative z-10 text-center">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-background border border-border/50 text-sm font-medium text-muted-foreground mb-6 shadow-sm">
-              <Mail className="h-4 w-4 text-primary" /> Jsme tu pro vás
+              <img src={contactEmailIcon} alt="" className="size-5 object-contain" /> Jsme tu pro vás
             </div>
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-serif font-bold mb-6 tracking-tight">
               Kontaktujte <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent italic font-light pr-2">nás</span>
@@ -320,9 +326,7 @@ export default function Contact() {
               <div className="bg-background/60 backdrop-blur-xl border border-border/50 rounded-3xl p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] divide-y divide-border/50 flex-1">
                 {/* Address */}
                 <div className="flex items-start gap-5 pb-6">
-                  <div className="bg-primary/10 w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-primary mt-0.5">
-                    <MapPin className="h-5 w-5" />
-                  </div>
+                  <ContactInfoIcon src={contactAddressIcon} />
                   <div>
                     <p className="font-semibold mb-1">Adresa</p>
                     <p className="text-muted-foreground text-sm leading-relaxed">{address}</p>
@@ -331,9 +335,7 @@ export default function Contact() {
                 {/* Phone */}
                 {settings.contactPhone?.trim() && (
                   <div className="flex items-start gap-5 py-6">
-                    <div className="bg-primary/10 w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-primary mt-0.5">
-                      <Phone className="h-5 w-5" />
-                    </div>
+                    <ContactInfoIcon src={contactPhoneIcon} />
                     <div>
                       <p className="font-semibold mb-1">Telefon</p>
                       <a href={`tel:${settings.contactPhone}`} className="text-muted-foreground text-sm hover:text-primary transition-colors">
@@ -345,9 +347,7 @@ export default function Contact() {
                 {/* Email */}
                 {settings.contactEmail?.trim() && (
                   <div className="flex items-start gap-5 py-6">
-                    <div className="bg-primary/10 w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-primary mt-0.5">
-                      <Mail className="h-5 w-5" />
-                    </div>
+                    <ContactInfoIcon src={contactEmailIcon} />
                     <div>
                       <p className="font-semibold mb-1">E-mail</p>
                       <a href={`mailto:${settings.contactEmail}`} className="text-muted-foreground text-sm hover:text-primary transition-colors break-all">
@@ -358,9 +358,7 @@ export default function Contact() {
                 )}
                 {/* Opening Hours */}
                 <div className="flex items-start gap-5 pt-6">
-                  <div className="bg-primary/10 w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-primary mt-0.5">
-                    <Clock className="h-5 w-5" />
-                  </div>
+                  <ContactInfoIcon src={contactHoursIcon} />
                   <div className="flex-1">
                     <p className="font-semibold mb-3">Otevírací doba</p>
                     <div className="space-y-2 text-sm">
