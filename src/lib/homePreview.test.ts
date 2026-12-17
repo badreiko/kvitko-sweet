@@ -3,7 +3,9 @@ import { homeDraft } from './homeDraft';
 import {
   christmasPreview,
   halloweenPreview,
+  prepareCalendar,
   prepareTheme,
+  selectHomeTheme,
   springPreview,
   winterPreview,
 } from './homePreview';
@@ -74,6 +76,7 @@ describe('homePreview presets and saved theme preservation', () => {
   it('preserves a saved ready image presentation without switching artMode to scene', () => {
     const draft = makeDraft();
     draft.heroSettings.themes.spring = {
+      artMode: 'image',
       desktopImage: 'https://example.test/spring.webp',
       title: 'Jarní fotka',
     };
@@ -131,5 +134,84 @@ describe('homePreview presets and saved theme preservation', () => {
       optimized: true,
       pins: [],
     });
+  });
+
+  it('uses summer-pitcher scene when saved summer has desktopImage without explicit artMode', () => {
+    const baseDraft = () => {
+      const d = makeDraft();
+      d.heroSettings.themes.summer = {
+        desktopImage: 'https://example.test/old-autumn.webp',
+        imageRatio: '4:5',
+        title: 'Moje léto',
+        description: 'Vlastní letní popis.',
+      };
+      return d;
+    };
+
+    const viaButton = selectHomeTheme(baseDraft(), 'summer');
+    expect(viaButton.themes.summer).toMatchObject({
+      artMode: 'scene',
+      scene: 'summer-pitcher',
+      desktopImage: 'https://example.test/old-autumn.webp',
+      imageRatio: '4:5',
+      title: 'Moje léto',
+      description: 'Vlastní letní popis.',
+      highlight: 'malované.',
+    });
+    expect(heroSceneOf(resolveHeroTheme(viaButton).content)).toBe('summer-pitcher');
+
+    const viaCalendar = prepareCalendar(baseDraft());
+    expect(viaCalendar.themes.summer).toMatchObject({
+      artMode: 'scene',
+      scene: 'summer-pitcher',
+      desktopImage: 'https://example.test/old-autumn.webp',
+      imageRatio: '4:5',
+      title: 'Moje léto',
+      description: 'Vlastní letní popis.',
+      highlight: 'malované.',
+    });
+    expect(heroSceneOf(viaCalendar.themes.summer ?? {})).toBe('summer-pitcher');
+  });
+
+  it('keeps saved photo for summer only when artMode is explicitly image', () => {
+    const baseDraft = () => {
+      const d = makeDraft();
+      d.heroSettings.themes.summer = {
+        artMode: 'image',
+        desktopImage: 'https://example.test/summer-photo.webp',
+        title: 'Letní fotka',
+      };
+      return d;
+    };
+
+    const viaButton = selectHomeTheme(baseDraft(), 'summer');
+    expect(viaButton.themes.summer).toMatchObject({
+      artMode: 'image',
+      desktopImage: 'https://example.test/summer-photo.webp',
+      title: 'Letní fotka',
+      highlight: 'malované.',
+    });
+    expect(heroSceneOf(resolveHeroTheme(viaButton).content)).toBeNull();
+
+    const viaCalendar = prepareCalendar(baseDraft());
+    expect(viaCalendar.themes.summer).toMatchObject({
+      artMode: 'image',
+      desktopImage: 'https://example.test/summer-photo.webp',
+      title: 'Letní fotka',
+    });
+    expect(heroSceneOf(viaCalendar.themes.summer ?? {})).toBeNull();
+  });
+
+  it('keeps suggested Halloween start and admin-saved holiday dates in prepareCalendar', () => {
+    const fresh = prepareCalendar(makeDraft());
+    expect(fresh.holidays.halloween).toMatchObject({ enabled: true, start: '10-15', end: '11-01' });
+    expect(fresh.holidays.christmas).toMatchObject({ enabled: true, start: '12-01', end: '01-06' });
+
+    const custom = makeDraft();
+    custom.heroSettings.holidays.christmas = { enabled: true, start: '12-10', end: '12-26' };
+    custom.heroSettings.holidays.halloween = { enabled: true, start: '10-25', end: '11-02' };
+    const preserved = prepareCalendar(custom);
+    expect(preserved.holidays.christmas).toMatchObject({ start: '12-10', end: '12-26' });
+    expect(preserved.holidays.halloween).toMatchObject({ start: '10-25', end: '11-02' });
   });
 });

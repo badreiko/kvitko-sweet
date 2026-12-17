@@ -5,7 +5,6 @@ import {
   Users,
   DollarSign,
   ArrowUpRight,
-  ArrowDownRight,
   Package,
   FileText,
   Clock,
@@ -17,11 +16,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import AdminLayout from "@/components/admin/AdminLayout";
 import {
   getAllProducts,
-  getAllPublishedPosts,
-  getAllCategories
+  getAllPublishedPosts
 } from "@/firebase/services";
-import { getOrderStats, getAllOrders, Order } from "@/firebase/services/orderService";
+import { getAllCategories } from "@/firebase/services/categoryService";
+import { getAllOrders, Order } from "@/firebase/services/orderService";
 import { getUserStats } from "@/firebase/services/userService";
+import { computeOrderStats, computePopularProducts, type PopularProduct } from "@/lib/orderStats";
 import { toast } from "sonner";
 
 // Типы для статистики
@@ -30,12 +30,10 @@ interface StatsCardProps {
   value: string | number;
   description: string;
   icon: React.ElementType;
-  trend?: "up" | "down" | "neutral";
-  percentage?: number;
 }
 
 // Компонент карточки с статистикой
-const StatsCard = ({ title, value, description, icon: Icon, trend, percentage }: StatsCardProps) => (
+const StatsCard = ({ title, value, description, icon: Icon }: StatsCardProps) => (
   <Card>
     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
       <CardTitle className="text-sm font-medium">{title}</CardTitle>
@@ -45,22 +43,7 @@ const StatsCard = ({ title, value, description, icon: Icon, trend, percentage }:
     </CardHeader>
     <CardContent>
       <div className="text-2xl font-bold">{value}</div>
-      <p className="text-xs mt-1 text-muted-foreground flex items-center">
-        {trend && (
-          <>
-            {trend === "up" ? (
-              <ArrowUpRight className="h-3 w-3 text-green-500 mr-1" />
-            ) : trend === "down" ? (
-              <ArrowDownRight className="h-3 w-3 text-red-500 mr-1" />
-            ) : null}
-            <span className={trend === "up" ? "text-green-500" : trend === "down" ? "text-red-500" : ""}>
-              {percentage}%
-            </span>
-            <span className="text-muted-foreground ml-1">{description}</span>
-          </>
-        )}
-        {!trend && description}
-      </p>
+      <p className="text-xs mt-1 text-muted-foreground">{description}</p>
     </CardContent>
   </Card>
 );
@@ -86,7 +69,7 @@ export default function Dashboard() {
     revenueToday: number;
     revenueWeek: number;
     revenueMonth: number;
-    popularProducts: any[];
+    popularProducts: PopularProduct[];
     blogPosts: number;
   }>({
     totalProducts: 0,
@@ -118,8 +101,8 @@ export default function Dashboard() {
         let orderStats;
         let orders: Order[] = [];
         try {
-          orderStats = await getOrderStats();
           orders = await getAllOrders();
+          orderStats = computeOrderStats(orders);
         } catch (e) {
           console.error('Error loading order stats:', e);
           orderStats = {
@@ -152,7 +135,7 @@ export default function Dashboard() {
           revenueToday: orderStats?.todayRevenue || 0,
           revenueWeek: orderStats?.weekRevenue || 0,
           revenueMonth: orderStats?.monthRevenue || 0,
-          popularProducts: products.slice(0, 3)
+          popularProducts: computePopularProducts(orders, products, categories)
         });
         console.log("Dashboard: data loaded successfully");
       } catch (error) {
@@ -167,12 +150,13 @@ export default function Dashboard() {
   }, []);
 
   // Цвета и иконки для разных статусов заказов
-  const orderStatusConfig = {
-    delivered: { color: "bg-green-100 text-green-800", icon: Check },
-    processing: { color: "bg-blue-100 text-blue-800", icon: Clock },
-    pending: { color: "bg-yellow-100 text-yellow-800", icon: Clock },
-    shipped: { color: "bg-purple-100 text-purple-800", icon: ShoppingBag },
-    cancelled: { color: "bg-red-100 text-red-800", icon: Ban }
+  const orderStatusConfig: Record<Order['status'], { label: string; color: string; icon: React.ElementType }> = {
+    delivered: { label: "Доставлен", color: "bg-green-100 text-green-800", icon: Check },
+    ready: { label: "Готов к выдаче", color: "bg-teal-100 text-teal-800", icon: Package },
+    processing: { label: "Обработка", color: "bg-blue-100 text-blue-800", icon: Clock },
+    pending: { label: "Ожидает", color: "bg-yellow-100 text-yellow-800", icon: Clock },
+    shipped: { label: "Отправлен", color: "bg-purple-100 text-purple-800", icon: ShoppingBag },
+    cancelled: { label: "Отменен", color: "bg-red-100 text-red-800", icon: Ban }
   };
 
   if (loading) {
@@ -203,16 +187,12 @@ export default function Dashboard() {
             value={`${stats.revenueToday} Kč`}
             description="за сегодня"
             icon={DollarSign}
-            trend="up"
-            percentage={0} // Динамику пока сложно считать без истории
           />
           <StatsCard
             title="Заказы"
             value={stats.totalOrders}
             description="всего заказов"
             icon={ShoppingBag}
-            trend="up"
-            percentage={0}
           />
           <StatsCard
             title="Товары"
@@ -225,8 +205,6 @@ export default function Dashboard() {
             value={stats.totalUsers}
             description="зарегистрированных"
             icon={Users}
-            trend="up"
-            percentage={0}
           />
         </div>
 
@@ -246,7 +224,8 @@ export default function Dashboard() {
               ) : (
                 <div className="space-y-4">
                   {recentOrders.map((order) => {
-                    const StatusIcon = orderStatusConfig[order.status as keyof typeof orderStatusConfig]?.icon || Clock;
+                    const statusInfo = orderStatusConfig[order.status];
+                    const StatusIcon = statusInfo?.icon || Clock;
                     const customerName = order.customerInfo
                       ? `${order.customerInfo.firstName} ${order.customerInfo.lastName}`
                       : 'Гость';
@@ -254,12 +233,19 @@ export default function Dashboard() {
                     return (
                       <div key={order.id} className="flex items-center justify-between">
                         <div className="flex items-center space-x-4">
-                          <div className={`w-8 h-8 rounded-full flex items-center justify-center ${orderStatusConfig[order.status as keyof typeof orderStatusConfig]?.color || "bg-gray-100"}`}>
-                            <StatusIcon className="h-4 w-4" />
+                          <div
+                            className={`w-8 h-8 rounded-full flex items-center justify-center ${statusInfo?.color || "bg-gray-100"}`}
+                            title={statusInfo?.label}
+                          >
+                            <StatusIcon className="h-4 w-4" aria-hidden="true" />
+                            {statusInfo?.label && <span className="sr-only">{statusInfo.label}</span>}
                           </div>
                           <div>
                             <p className="text-sm font-medium">{customerName}</p>
-                            <p className="text-xs text-muted-foreground">{formatDate(order.createdAt)}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatDate(order.createdAt)}
+                              {statusInfo?.label ? ` · ${statusInfo.label}` : ''}
+                            </p>
                           </div>
                         </div>
                         <div className="flex items-center space-x-4">
@@ -295,33 +281,34 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {stats.popularProducts && stats.popularProducts.length > 0 ? (
-                  stats.popularProducts.map((product: any) => (
+                {stats.popularProducts.length > 0 ? (
+                  stats.popularProducts.map((product) => (
                     <div key={product.id} className="flex items-center gap-4">
-                      <div className="w-16 h-16 rounded-md overflow-hidden shrink-0">
-                        <img
-                          src={product.imageUrl}
-                          alt={product.name}
-                          className="w-full h-full object-cover"
-                        />
+                      <div className="w-16 h-16 rounded-md overflow-hidden shrink-0 bg-muted flex items-center justify-center">
+                        {product.imageUrl ? (
+                          <img
+                            src={product.imageUrl}
+                            alt={product.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Package className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                        )}
                       </div>
-                      <div className="flex-1">
-                        <div className="flex justify-between items-start">
-                          <p className="font-medium">{product.name}</p>
-                          <p className="font-semibold">{product.price} Kč</p>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex justify-between items-start gap-2">
+                          <p className="font-medium truncate">{product.name}</p>
+                          <p className="font-semibold shrink-0">{product.price} Kč</p>
                         </div>
                         <p className="text-sm text-muted-foreground mt-1">
-                          {product.category === 'bouquets' ? 'Букеты' :
-                            product.category === 'plants' ? 'Растения' :
-                              product.category === 'wedding' ? 'Свадебные цветы' :
-                                product.category === 'gifts' ? 'Подарки' : product.category}
+                          {product.category ? `${product.category} · ` : ''}Продано: {product.soldQuantity} шт.
                         </p>
                       </div>
                     </div>
                   ))
                 ) : (
                   <div className="text-center py-8">
-                    <p className="text-muted-foreground">Нет данных о популярных товарах</p>
+                    <p className="text-muted-foreground">Пока нет продаж</p>
                   </div>
                 )}
               </div>

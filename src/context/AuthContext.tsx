@@ -22,6 +22,7 @@ interface AuthContextType {
   sendPasswordReset: (email: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   isAuthenticated: boolean;
+  isAdmin: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -152,7 +153,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     updateProfile,
     sendPasswordReset,
     loginWithGoogle,
-    isAuthenticated: !!user
+    isAuthenticated: !!user,
+    isAdmin: Boolean(user?.isAdmin)
   };
 
   return (

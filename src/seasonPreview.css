@@ -188,7 +188,7 @@
 }
 
 /* Только вариант сравнения в сезонном окне. Исходная версия сохраняет свои размеры. */
-[data-preview-optimized] :is(#season-picks, #season-atelier) {
+[data-preview-optimized] #season-picks {
   scroll-margin-top: 5rem;
 }
 [data-preview-optimized] #season-picks h2 { margin-bottom: 0; }

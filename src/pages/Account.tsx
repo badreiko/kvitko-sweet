@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/context/AuthContext";
+import { orderStatusLabel } from "@/lib/fulfillment";
 import { lineTotal } from "@/lib/pricing.mjs";
 import { toast } from "sonner";
 import { resetPassword } from "@/firebase/services/authService";
@@ -165,14 +166,15 @@ export default function Account() {
     { id: "settings", label: "Nastavení", icon: Settings },
   ];
 
-  const getOrderStatusConfig = (status: string) => {
+  const getOrderStatusConfig = (status: string, deliveryType?: 'delivery' | 'pickup') => {
+    const label = orderStatusLabel(status, deliveryType);
     switch (status) {
-      case 'delivered': return { color: 'text-green-600 bg-green-100', icon: CheckCircle2, label: 'Doručeno' };
-      case 'ready': return { color: 'text-purple-600 bg-purple-100', icon: CheckCircle2, label: 'Připraveno k vyzvednutí' };
-      case 'shipped': return { color: 'text-blue-600 bg-blue-100', icon: Truck, label: 'Odesláno' };
-      case 'processing': return { color: 'text-yellow-600 bg-yellow-100', icon: Clock, label: 'Zpracovává se' };
-      case 'cancelled': return { color: 'text-red-600 bg-red-100', icon: XCircle, label: 'Zrušeno' };
-      default: return { color: 'text-gray-600 bg-gray-100', icon: Clock, label: 'Čeká na zpracování' };
+      case 'delivered': return { color: 'text-green-600 bg-green-100', icon: CheckCircle2, label };
+      case 'ready': return { color: 'text-purple-600 bg-purple-100', icon: CheckCircle2, label };
+      case 'shipped': return { color: 'text-blue-600 bg-blue-100', icon: Truck, label };
+      case 'processing': return { color: 'text-yellow-600 bg-yellow-100', icon: Clock, label };
+      case 'cancelled': return { color: 'text-red-600 bg-red-100', icon: XCircle, label };
+      default: return { color: 'text-gray-600 bg-gray-100', icon: Clock, label };
     }
   };
 
@@ -405,7 +407,7 @@ export default function Account() {
                         {orders.length > 0 ? (
                           <div className="space-y-6">
                             {orders.map(order => {
-                              const statusConfig = getOrderStatusConfig(order.status);
+                              const statusConfig = getOrderStatusConfig(order.status, order.delivery?.type);
                               const StatusIcon = statusConfig.icon;
 
                               return (

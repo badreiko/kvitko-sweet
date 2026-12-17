@@ -37,7 +37,7 @@ export const SEASON_PERIODS: Record<SeasonId, HeroHolidayPeriod> = {
 
 export const HERO_HOLIDAY_DEFAULTS: Record<HeroHolidayId, HeroHolidayPeriod> = {
   halloween: { enabled: true, start: '10-20', end: '11-01' },
-  christmas: { enabled: true, start: '12-01', end: '12-26' },
+  christmas: { enabled: true, start: '12-01', end: '01-06' },
 };
 
 export const HERO_THEME_DEFAULTS: Record<HeroThemeId, HeroThemeContent> = {

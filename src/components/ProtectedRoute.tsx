@@ -11,7 +11,7 @@ interface ProtectedRouteProps {
 }
 
 export default function ProtectedRoute({ children, adminOnly = false }: ProtectedRouteProps) {
-  const { user, isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, isAdmin, loading } = useAuth();
   const location = useLocation();
 
   // Пока проверяем аутентификацию, показываем загрузку
@@ -34,7 +34,7 @@ export default function ProtectedRoute({ children, adminOnly = false }: Protecte
   }
 
   // Проверка прав администратора
-  if (adminOnly && !user?.isAdmin) {
+  if (adminOnly && !isAdmin) {
     return (
       <Layout>
         <div className="container-custom py-16 text-center">

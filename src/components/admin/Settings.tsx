@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
-import { Save, Globe, CreditCard, Bell, RefreshCw, Clock, Map, Image, Upload, Trash2, Loader2 } from "lucide-react";
+import { Save, Globe, Clock, Map, Image, Upload, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ImageUploadHint } from "@/components/admin/ImageUploadHint";
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
@@ -60,7 +60,8 @@ const Settings: FC = () => {
   const homeDirty = !!(changes.homePage || changes.heroSettings);
   const hero = normalizeHeroSettings(settings.heroSettings);
   const conflict = homeDirty && conflictingPeriods(hero);
-  const nextTheme = resolveHeroTheme(hero, settings.sectionImages).themeId;
+  const resolvedHero = resolveHeroTheme(hero, settings.sectionImages);
+  const nextTheme = resolvedHero.themeId;
   const [uploadingSection, setUploadingSection] = useState<string | null>(null);
   const [uploadingHero, setUploadingHero] = useState<string | null>(null);
   const fileInputRefs = {
@@ -111,11 +112,6 @@ const Settings: FC = () => {
 
   const handleSwitchChange = (checked: boolean, name: string) => {
     setSettings(prev => ({ ...prev, [name]: checked }));
-  };
-
-  const handleNumericChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setSettings(prev => ({ ...prev, [name]: Number(value) }));
   };
 
   const handleSaveSettings = async () => {
@@ -361,21 +357,9 @@ const Settings: FC = () => {
               <Map className="h-4 w-4" />
               <span className="hidden sm:inline">Контакты</span>
             </TabsTrigger>
-            <TabsTrigger value="shop" className="flex items-center gap-2">
-              <CreditCard className="h-4 w-4" />
-              <span className="hidden sm:inline">Магазин</span>
-            </TabsTrigger>
             <TabsTrigger value="images" className="flex items-center gap-2">
               <Image className="h-4 w-4" />
               <span>Главная</span>
-            </TabsTrigger>
-            <TabsTrigger value="notifications" className="flex items-center gap-2">
-              <Bell className="h-4 w-4" />
-              <span className="hidden sm:inline">Уведомления</span>
-            </TabsTrigger>
-            <TabsTrigger value="integrations" className="flex items-center gap-2">
-              <RefreshCw className="h-4 w-4" />
-              <span className="hidden sm:inline">Интеграции</span>
             </TabsTrigger>
           </TabsList>
 
@@ -386,34 +370,24 @@ const Settings: FC = () => {
                 <CardTitle>Основные настройки сайта</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <Label htmlFor="siteName">Название сайта</Label>
-                    <Input
-                      id="siteName"
-                      name="siteName"
-                      value={settings.siteName}
-                      onChange={handleChange}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="siteDescription">Описание сайта</Label>
-                    <Input
-                      id="siteDescription"
-                      name="siteDescription"
-                      value={settings.siteDescription}
-                      onChange={handleChange}
-                    />
-                  </div>
+                <div className="max-w-md space-y-2">
+                  <Label htmlFor="siteName">Название сайта</Label>
+                  <Input
+                    id="siteName"
+                    name="siteName"
+                    value={settings.siteName}
+                    onChange={handleChange}
+                  />
                 </div>
 
                 <Separator className="my-4" />
 
-                <div className="flex items-center justify-between">
-                  <div className="space-y-0.5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1">
                     <Label htmlFor="maintenance">Режим обслуживания</Label>
-                    <p className="text-sm text-muted-foreground">Включите, чтобы временно закрыть доступ к сайту</p>
+                    <p className="text-sm text-muted-foreground">
+                      Закрывает витрину для посетителей и отклоняет новые заказы. Администраторы продолжают видеть сайт с уведомлением; админ-панель и вход остаются доступными.
+                    </p>
                   </div>
                   <Switch
                     id="maintenance"
@@ -613,109 +587,6 @@ const Settings: FC = () => {
             </Card>
           </TabsContent>
 
-          {/* Настройки магазина */}
-          <TabsContent value="shop" className="mt-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Настройки магазина</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="space-y-2">
-                    <Label htmlFor="currency">Валюта</Label>
-                    <Input
-                      id="currency"
-                      name="currency"
-                      value={settings.currency}
-                      onChange={handleChange}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="currencySymbol">Символ валюты</Label>
-                    <Input
-                      id="currencySymbol"
-                      name="currencySymbol"
-                      value={settings.currencySymbol}
-                      onChange={handleChange}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="taxRate">Ставка налога (%)</Label>
-                    <Input
-                      id="taxRate"
-                      name="taxRate"
-                      type="number"
-                      value={settings.taxRate}
-                      onChange={handleNumericChange}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <Label htmlFor="minOrderAmount">Минимальная сумма заказа (Kč)</Label>
-                    <Input
-                      id="minOrderAmount"
-                      name="minOrderAmount"
-                      type="number"
-                      value={settings.minOrderAmount}
-                      onChange={handleNumericChange}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="freeShippingThreshold">Прежний общий порог доставки (Kč)</Label>
-                    <p className="text-xs text-muted-foreground">Для витрины и заказа используются пороги в настройках зон доставки.</p>
-                    <Input
-                      id="freeShippingThreshold"
-                      name="freeShippingThreshold"
-                      type="number"
-                      value={settings.freeShippingThreshold}
-                      onChange={handleNumericChange}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between mt-4">
-                  <div className="space-y-0.5">
-                    <Label htmlFor="stockManagement">Управление складскими запасами</Label>
-                    <p className="text-sm text-muted-foreground">Отслеживать количество товаров на складе</p>
-                  </div>
-                  <Switch
-                    id="stockManagement"
-                    checked={settings.enableStockManagement}
-                    onCheckedChange={(checked) => handleSwitchChange(checked, 'enableStockManagement')}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Заглушки для остальных вкладок */}
-          <TabsContent value="notifications" className="mt-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Настройки уведомлений</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">Раздел в разработке.</p>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="integrations" className="mt-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Интеграции</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">Раздел в разработке.</p>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
           {/* Изображения секций */}
           <TabsContent value="images" className="mt-6">
             <Card>
@@ -734,7 +605,14 @@ const Settings: FC = () => {
                   </TabsList>
 
                 <TabsContent value="structure">
-                  <HomePageEditor value={settings.homePage} onChange={homePage => setSettings(prev => ({ ...prev, homePage }))} />
+                  <HomePageEditor
+                    value={settings.homePage}
+                    onChange={homePage => setSettings(prev => ({ ...prev, homePage }))}
+                    themeId={resolvedHero.themeId}
+                    presentation={resolvedHero.presentation}
+                    deliveryEnabled={settings.deliveryEnabled}
+                    deliveryPhoto={settings.sectionImages?.deliverySection?.[0]}
+                  />
                 </TabsContent>
 
                 <TabsContent value="hero" className="space-y-4">

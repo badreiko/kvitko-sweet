@@ -7,6 +7,12 @@ import {
   type BouquetLine, type BouquetOption,
 } from '@/lib/bouquetBuilder';
 
+export function isBouquetBuilderElement(
+  item: { forCustomBouquet?: boolean; inStock?: boolean; price: unknown },
+): boolean {
+  return item.forCustomBouquet !== false && item.inStock !== false && toMoney(item.price) !== null;
+}
+
 function useSelectedLines() {
   const [lines, setLines] = useState<BouquetLine[]>([]);
   function changeQuantity(option: BouquetOption, quantity: number) {
@@ -38,7 +44,7 @@ export function useBouquetBuilder() {
         const elements = await getAllFlowersForBouquet();
         if (cancelled) return;
         const available = elements
-          .filter(item => item.forCustomBouquet !== false && item.inStock !== false && toMoney(item.price) !== null)
+          .filter(isBouquetBuilderElement)
           .map(asBouquetOption);
         setOptions(available);
       } catch (error) {
@@ -60,10 +66,6 @@ export function useBouquetBuilder() {
     return canReachBouquetStep(flowers.length, number);
   }
 
-  function selectWrapping(value: BouquetOption | undefined) {
-    setWrapping(value);
-  }
-
   const selection = { flowers, wrapping, additionalItems, message };
   return {
     step, setStep, canReachStep, selection, draft: bouquetDraft(selection),
@@ -73,7 +75,7 @@ export function useBouquetBuilder() {
     },
     wrappingStep: {
       options: catalog.wrappings,
-      loading, wrapping, onChange: selectWrapping,
+      loading, wrapping, onChange: setWrapping,
     },
     additionStep: {
       options: catalog.additions,

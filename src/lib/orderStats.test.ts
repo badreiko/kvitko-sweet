@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from '../firebase/services/orderService';
-import { computeOrderStats, getStartOfWeekMonday } from './orderStats';
+import { computeOrderStats, computePopularProducts, getStartOfWeekMonday, resolveCategoryName } from './orderStats';
 
 describe('getStartOfWeekMonday', () => {
   it.each([
@@ -51,5 +51,63 @@ describe('computeOrderStats', () => {
   it('returns zero counts and revenue for no orders', () => {
     expect(Object.values(computeOrderStats([], new Date(2026, 10, 29))))
       .toEqual(Array(11).fill(0));
+  });
+});
+
+describe('computePopularProducts and resolveCategoryName', () => {
+  const categories = [
+    { id: 'cat-1', slug: 'bouquets', name: 'Kytice' },
+    { id: 'cat-2', slug: 'gifts', name: 'Dárky' },
+  ];
+  const products = [
+    { id: 'p1', name: 'Růže', price: 500, imageUrl: '/rose.webp', category: 'cat-1' },
+    { id: 'p2', name: 'Tulipány', price: 400, imageUrl: '/tulip.webp', category: 'bouquets' },
+    { id: 'p3', name: 'Dárkový koš', price: 900, imageUrl: '/gift.webp', category: 'cat-2' },
+  ];
+
+  it('resolves category names by id or slug with safe fallback', () => {
+    expect(resolveCategoryName('cat-1', categories)).toBe('Kytice');
+    expect(resolveCategoryName('gifts', categories)).toBe('Dárky');
+    expect(resolveCategoryName('unknown-id', categories)).toBe('unknown-id');
+    expect(resolveCategoryName(undefined, categories)).toBe('');
+  });
+
+  it('aggregates sold quantities, excludes cancelled orders and custom bouquets, and resolves categories', () => {
+    const orders: Order[] = [
+      {
+        ...order('delivered', new Date(2026, 10, 1), 1500),
+        items: [
+          { id: 'p1', name: 'Růže', price: 500, quantity: 2 },
+          { id: 'b1', name: 'Vlastní kytice', price: 600, quantity: 5, isCustomBouquet: true },
+        ],
+      },
+      {
+        ...order('ready', new Date(2026, 10, 2), 1600),
+        items: [
+          { id: 'p2', name: 'Tulipány', price: 400, quantity: 4 },
+          { id: 'p1', name: 'Růže', price: 500, quantity: 1 },
+        ],
+      },
+      {
+        ...order('cancelled', new Date(2026, 10, 3), 9000),
+        items: [
+          { id: 'p3', name: 'Dárkový koš', price: 900, quantity: 10 },
+        ],
+      },
+    ];
+
+    expect(computePopularProducts(orders, products, categories)).toEqual([
+      { id: 'p2', name: 'Tulipány', price: 400, imageUrl: '/tulip.webp', category: 'Kytice', soldQuantity: 4 },
+      { id: 'p1', name: 'Růže', price: 500, imageUrl: '/rose.webp', category: 'Kytice', soldQuantity: 3 },
+    ]);
+  });
+
+  it('returns an empty list when there are no qualifying product sales', () => {
+    const cancelledOnly: Order[] = [
+      { ...order('cancelled', new Date(2026, 10, 1), 500), items: [{ id: 'p1', name: 'Růže', price: 500, quantity: 2 }] },
+      { ...order('delivered', new Date(2026, 10, 2), 600), items: [{ id: 'b1', name: 'Vlastní kytice', price: 600, quantity: 1, isCustomBouquet: true }] },
+    ];
+    expect(computePopularProducts(cancelledOnly, products, categories)).toEqual([]);
+    expect(computePopularProducts([], products, categories)).toEqual([]);
   });
 });

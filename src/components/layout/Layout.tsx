@@ -37,7 +37,7 @@ const Layout = ({ children }: LayoutProps) => {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -15 }}
           transition={{ duration: 0.4, ease: "easeOut" }}
-          className="flex-1"
+          className="flex-1 overflow-x-clip"
         >
           {children}
         </motion.main>

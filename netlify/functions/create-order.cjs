@@ -115,7 +115,10 @@ async function createOrder(admin, input, userId, clientIp) {
             }
         }
 
-        // Replays still return the original order after the shop changes its delivery policy.
+        // Replays still return the original order after maintenance is enabled or delivery policy changes.
+        if (settingsSnap.data()?.enableMaintenance === true) {
+            throw new OrderError(503, 'Obchod je právě v režimu údržby. Objednávky momentálně nepřijímáme, zkuste to prosím později.');
+        }
         if (isDelivery && settingsSnap.data()?.deliveryEnabled !== true) {
             throw new OrderError(400, 'Doručení není dostupné. Obnovte stránku a zvolte osobní odběr.', { field: 'deliveryType' });
         }

@@ -21,7 +21,7 @@ export function PreviewSelection({ catalog, picks, pins, setPins, close, pickup 
         <h3 className="font-semibold">Подборка этой темы</h3>
         <Button type="button" size="sm" onClick={close}>Готово</Button>
       </div>
-      <p className="text-sm text-muted-foreground">Закрепите до четырёх товаров в нужном порядке. Остальные подбираются по названию, описанию и меткам. Если останется место, появится ссылка на сезонный букет из конструктора.</p>
+      <p className="text-sm text-muted-foreground">Закрепите до четырёх товаров в нужном порядке. Остальные подбираются автоматически из каталога по названию, описанию, категории и меткам.</p>
       <div className="text-sm">
         <ProductPicker seasonal page={{ pins, productCount: 4 }} products={catalog.products} featured={picks}
           update={patch => { if (patch.pins) setPins(patch.pins); }} />

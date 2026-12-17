@@ -5,12 +5,10 @@ import { motion } from 'framer-motion';
 import { ProductCarousel } from '@/components/ProductCarousel';
 import { ProductCard } from '@/components/ProductCard';
 import { useSiteTheme } from '@/context/SiteThemeContext';
-import type { AtelierFlower } from '@/lib/bouquetAtelier';
 import { PreviewPicks } from './PreviewPicks';
 import type { Product } from '@/firebase/services/productService';
 
-export function HomeProducts({ featuredProducts, loadingProducts, delivery, compact, suggestion }: {
-  suggestion?: AtelierFlower[];
+export function HomeProducts({ featuredProducts, loadingProducts, delivery, compact }: {
   featuredProducts: Product[];
   loadingProducts: boolean;
   delivery: string;
@@ -62,7 +60,7 @@ export function HomeProducts({ featuredProducts, loadingProducts, delivery, comp
             </div>
           ) : (
             <>
-              {seasonal ? <PreviewPicks products={featuredProducts} flowers={suggestion} /> : <>
+              {seasonal ? <PreviewPicks products={featuredProducts} /> : <>
               <div className="hidden md:block">
                 <ProductCarousel products={featuredProducts} />
               </div>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { openingRows, storeAddress, woltLink } from './fulfillment';
+import { openingRows, orderStatusLabel, storeAddress, woltLink } from './fulfillment';
 
 describe('storefront pickup information', () => {
   const hours = {
@@ -28,5 +28,12 @@ describe('storefront pickup information', () => {
     expect(woltLink()).toBe('');
     expect(woltLink('https://wolt.com.example.com/shop')).toBe('');
     expect(woltLink('https://wolt.com/cs/cze/prague/venue/shop')).toBe('https://wolt.com/cs/cze/prague/venue/shop');
+  });
+  it('labels delivered pickup orders as Vyzvednuto and delivery orders as Doručeno', () => {
+    expect(orderStatusLabel('delivered', 'pickup')).toBe('Vyzvednuto');
+    expect(orderStatusLabel('delivered', 'delivery')).toBe('Doručeno');
+    expect(orderStatusLabel('delivered')).toBe('Doručeno');
+    expect(orderStatusLabel('ready', 'pickup')).toBe('Připraveno k vyzvednutí');
+    expect(orderStatusLabel('pending')).toBe('Čeká na zpracování');
   });
 });

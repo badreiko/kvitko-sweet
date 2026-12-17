@@ -16,6 +16,7 @@ import { SiteThemeProvider } from "./context/SiteThemeContext";
 import SmoothScroll from "./components/SmoothScroll";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { StickyMobileCTA } from "./components/StickyMobileCTA";
+import { MaintenanceGate } from "./components/MaintenanceGate";
 import Home from "./pages/Home";
 import ProtectedRoute from "./components/ProtectedRoute";
 
@@ -85,6 +86,7 @@ const router = (
       v7_relativeSplatPath: true
     }}
   >
+    <MaintenanceGate>
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/" element={<Home />} />
@@ -138,6 +140,7 @@ const router = (
     {/* StickyMobileCTA использует useLocation → должен быть внутри
         BrowserRouter. Раньше стоял снаружи в App, что рушило рендер. */}
     <StickyMobileCTA />
+    </MaintenanceGate>
   </BrowserRouter>
 );
 

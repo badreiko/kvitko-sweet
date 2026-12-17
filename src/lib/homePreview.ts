@@ -1,6 +1,6 @@
 import type { HeroThemeContent, HeroThemeId, SiteSettings, SeasonalTheme, ThemePresentation, HeroSettings } from '@/firebase/services/settingsService';
 import { homeDraft, type HomeDraft } from './homeDraft';
-import { HERO_HOLIDAY_DEFAULTS, HERO_THEME_DEFAULTS, SEASON_PERIODS, isHeroThemeReady } from './heroTheme';
+import { HERO_HOLIDAY_DEFAULTS, SEASON_PERIODS, isHeroThemeReady } from './heroTheme';
 
 type FooterDetails = Pick<SiteSettings, 'siteName' | 'contactPhone' | 'contactEmail' | 'companyIco' |
   'companyDic' | 'companyRegistry' | 'facebookUrl' | 'instagramUrl'>;
@@ -55,8 +55,7 @@ function seasonalPreview(draft: HomePreview & HomeDraft, theme: Exclude<HeroThem
     return { ...draft, heroSettings: { ...hero, mode: 'manual', selectedTheme: theme, holidaysEnabled: false } };
   }
   const saved = hero.themes[theme];
-  const artMode = saved?.artMode ?? HERO_THEME_DEFAULTS[theme].artMode;
-  const hasReadyImage = artMode === 'image' && Boolean(saved?.desktopImage?.trim() || saved?.mobileImage?.trim());
+  const hasReadyImage = saved?.artMode === 'image' && Boolean(saved?.desktopImage?.trim() || saved?.mobileImage?.trim());
   const { scene, ...textPreset } = content;
   const merged = fillMissingContent(saved, {
     ...(theme !== 'halloween' && {

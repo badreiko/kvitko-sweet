@@ -14,7 +14,8 @@ import {
   Flower,
   Tag,
   MessageSquare,
-  Truck
+  Truck,
+  BarChart
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -74,6 +75,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     { path: "/admin/delivery-settings", label: "Доставка", icon: Truck },
     { path: "/admin/stores", label: "Магазины", icon: Flower },
     { path: "/admin/blog", label: "Блог", icon: FileText },
+    { path: "/admin/reports", label: "Отчёты", icon: BarChart },
     { path: "/admin/settings", label: "Настройки", icon: Settings },
   ];
 

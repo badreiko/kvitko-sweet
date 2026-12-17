@@ -37,8 +37,7 @@ export default function Home() {
   const blocks: Record<HomeBlock, ReactNode> = {
     hero: <HomeHero primaryUrl={primaryUrl} delivery={delivery} testimonials={reviews} />,
     benefits: <HomeBenefits items={page.benefits} delivery={delivery} compact={compact('benefits')} />,
-    products: <HomeProducts featuredProducts={featured} loadingProducts={loadingProducts} delivery={delivery} compact={compact('products')}
-      suggestion={optimized && visible.includes('atelier') ? flowers : undefined} />,
+    products: <HomeProducts featuredProducts={featured} loadingProducts={loadingProducts} delivery={delivery} compact={compact('products')} />,
     occasions: <OccasionNav available={occasions} compact={compact('occasions')} />,
     delivery: <HomeDelivery zones={zones} images={settings?.sectionImages?.deliverySection ?? []}
       fallback={featured[0]?.imageUrl} cutoff={page.cutoff} compact={compact('delivery')} />,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentSeason, heroRatio, heroSceneOf, holidayTheme, isHeroThemeReady, nearestHeroRatio, normalizeHeroSettings, parseDayMonth, readThemePreview, resolveHeroTheme } from './heroTheme';
+import { currentSeason, HERO_HOLIDAY_DEFAULTS, heroRatio, heroSceneOf, holidayTheme, isHeroThemeReady, nearestHeroRatio, normalizeHeroSettings, parseDayMonth, readThemePreview, resolveHeroTheme } from './heroTheme';
 
 const image = 'https://example.test/hero.webp';
 
@@ -36,7 +36,19 @@ describe('hero theme selection', () => {
     expect(resolveHeroTheme(settings, {}, new Date('2026-10-20T12:00:00Z')).themeId).toBe('halloween');
     expect(resolveHeroTheme(settings, {}, new Date('2026-11-02T12:00:00Z')).themeId).toBe('autumn');
     expect(holidayTheme(new Date('2026-12-26T12:00:00Z'))).toBe('christmas');
-    expect(holidayTheme(new Date('2026-12-27T12:00:00Z'))).toBeNull();
+    expect(holidayTheme(new Date('2026-12-31T12:00:00Z'))).toBe('christmas');
+    expect(holidayTheme(new Date('2027-01-06T12:00:00Z'))).toBe('christmas');
+    expect(holidayTheme(new Date('2027-01-07T12:00:00Z'))).toBeNull();
+  });
+
+  it('defaults Christmas period to wrap across New Year until 01-06 in Prague time', () => {
+    expect(HERO_HOLIDAY_DEFAULTS.christmas).toEqual({ enabled: true, start: '12-01', end: '01-06' });
+    expect(holidayTheme(new Date('2026-11-30T22:59:00Z'))).toBeNull();
+    expect(holidayTheme(new Date('2026-11-30T23:00:00Z'))).toBe('christmas');
+    expect(holidayTheme(new Date('2026-12-27T12:00:00Z'))).toBe('christmas');
+    expect(holidayTheme(new Date('2027-01-01T00:30:00Z'))).toBe('christmas');
+    expect(holidayTheme(new Date('2027-01-06T22:59:00Z'))).toBe('christmas');
+    expect(holidayTheme(new Date('2027-01-06T23:00:00Z'))).toBeNull();
   });
 
   it('falls back to configured season and then legacy hero image', () => {

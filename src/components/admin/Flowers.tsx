@@ -25,7 +25,28 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
+import {
+  filterFlowers,
+  FLOWER_FILTER_OPTIONS,
+  formatFlowerStock,
+  initialNewFlowerStock,
+  isFlowerForCustomBouquet,
+  resolveFlowerStockForSave,
+  setFlowerQuantityInput,
+  stockStateFromFlower,
+  toggleFlowerInStock,
+  toggleFlowerUnlimited,
+  type FlowerFilter,
+  type FlowerStockState,
+} from "@/lib/flowerStock";
 import { ImageUploadHint } from "@/components/admin/ImageUploadHint";
 import { FocalPointPicker, FocalPoint } from "@/components/admin/FocalPointPicker";
 import {
@@ -80,10 +101,13 @@ const Flowers: FC = () => {
   const [flowers, setFlowers] = useState<FlowerType[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [activeFilter, setActiveFilter] = useState<FlowerFilter>("all");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [currentFlower, setCurrentFlower] = useState<FlowerType | null>(null);
   const [newFlower, setNewFlower] = useState<Partial<FlowerType>>(emptyFlower);
+  const [stockState, setStockState] = useState<FlowerStockState>(initialNewFlowerStock);
+  const [stockError, setStockError] = useState<string | null>(null);
 
   // Свои типы, уже сохранённые у цветов, — пополняют список выбора типа
   const customTypes = useMemo(() => collectCustomFlowerTypes(flowers), [flowers]);
@@ -114,24 +138,12 @@ const Flowers: FC = () => {
     fetchFlowers();
   }, []);
 
-  // Фильтрация цветов по поиску
-  const filteredFlowers = flowers.filter(flower => {
-    const searchLower = searchTerm.toLowerCase();
-
-    // Поиск по всем языковым версиям имени
-    const nameMatches =
-      (flower.name.cs && flower.name.cs.toLowerCase().includes(searchLower)) ||
-      (flower.name.uk && flower.name.uk.toLowerCase().includes(searchLower)) ||
-      (flower.name.en && flower.name.en.toLowerCase().includes(searchLower)) ||
-      (flower.name.ru && flower.name.ru.toLowerCase().includes(searchLower));
-
-    return (
-      nameMatches ||
-      (flower.latinName && flower.latinName.toLowerCase().includes(searchLower)) ||
-      flower.color.toLowerCase().includes(searchLower) ||
-      (flower.description && flower.description.toLowerCase().includes(searchLower))
-    );
-  });
+  // Фильтрация цветов по поиску и выбранному фильтру
+  const filteredFlowers = useMemo(
+    () => filterFlowers(flowers, searchTerm, activeFilter),
+    [flowers, searchTerm, activeFilter],
+  );
+  const activeFilterLabel = FLOWER_FILTER_OPTIONS.find(option => option.value === activeFilter)?.label;
 
   // Обработчики для формы добавления/редактирования
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -229,6 +241,8 @@ const Flowers: FC = () => {
   const openAddDialog = () => {
     // Сбрасываем форму
     setNewFlower(emptyFlower());
+    setStockState(initialNewFlowerStock());
+    setStockError(null);
 
     // Сбрасываем выбранный файл
     setSelectedFile(null);
@@ -250,12 +264,22 @@ const Flowers: FC = () => {
   };
 
   const handleSwitchChange = (checked: boolean) => {
-    setNewFlower(prev => ({
-      ...prev,
-      inStock: checked,
-      // Если товар не в наличии, устанавливаем количество в 0
-      stockQuantity: checked ? prev.stockQuantity : 0
-    }));
+    setStockState(prev => toggleFlowerInStock(prev, checked));
+    setStockError(null);
+  };
+
+  const handleUnlimitedChange = (checked: boolean) => {
+    setStockState(prev => toggleFlowerUnlimited(prev, checked));
+    setStockError(null);
+  };
+
+  const handleStockQuantityChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setStockState(prev => setFlowerQuantityInput(prev, e.target.value));
+    setStockError(null);
+  };
+
+  const handleForCustomBouquetChange = (checked: boolean) => {
+    setNewFlower(prev => ({ ...prev, forCustomBouquet: checked }));
   };
 
   // Добавление нового цветка
@@ -267,6 +291,13 @@ const Flowers: FC = () => {
       // Проверка обязательных полей
       if (!newFlower.name?.cs?.trim() || !newFlower.type?.trim() || !newFlower.color || newFlower.price === undefined || newFlower.price <= 0) {
         toast.error("Заполните все обязательные поля");
+        return;
+      }
+
+      const resolvedStock = resolveFlowerStockForSave(stockState);
+      if (!resolvedStock.ok) {
+        setStockError(resolvedStock.error);
+        toast.error(resolvedStock.error);
         return;
       }
 
@@ -295,6 +326,9 @@ const Flowers: FC = () => {
         // Добавляем цветок в Firestore
         const flowerData = {
           ...newFlower,
+          forCustomBouquet: isFlowerForCustomBouquet(newFlower),
+          inStock: resolvedStock.inStock,
+          stockQuantity: resolvedStock.stockQuantity,
           latinName: newFlower.latinName || undefined,
           description: newFlower.description || undefined,
           colorHex: newFlower.colorHex || undefined,
@@ -327,6 +361,8 @@ const Flowers: FC = () => {
 
         // Сбрасываем форму
         setNewFlower(emptyFlower());
+        setStockState(initialNewFlowerStock());
+        setStockError(null);
 
         // Сбрасываем выбранный файл
         setSelectedFile(null);
@@ -352,7 +388,12 @@ const Flowers: FC = () => {
   // Редактирование цветка
   const handleEditFlower = (flower: FlowerType) => {
     setCurrentFlower(flower);
-    setNewFlower({ ...flower });
+    setNewFlower({
+      ...flower,
+      forCustomBouquet: isFlowerForCustomBouquet(flower),
+    });
+    setStockState(stockStateFromFlower(flower));
+    setStockError(null);
     setSelectedFile(null);
     setImagePreview(flower.imageUrl || null);
     setFocalPoint(flower.imageFocalPoint);
@@ -369,6 +410,13 @@ const Flowers: FC = () => {
         return;
       }
 
+      const resolvedStock = resolveFlowerStockForSave(stockState);
+      if (!resolvedStock.ok) {
+        setStockError(resolvedStock.error);
+        toast.error(resolvedStock.error);
+        return;
+      }
+
       setLoading(true);
 
       // id — ключ документа, а не его поле: в данные цветка не пишем
@@ -377,7 +425,9 @@ const Flowers: FC = () => {
         ...flowerFields,
         type: normalizeFlowerType(newFlower.type || "", customTypes),
         price: Number(newFlower.price),
-        stockQuantity: Number(newFlower.stockQuantity || 0),
+        inStock: resolvedStock.inStock,
+        stockQuantity: resolvedStock.stockQuantity,
+        forCustomBouquet: isFlowerForCustomBouquet(newFlower),
         latinName: newFlower.latinName || deleteField(),
         description: newFlower.description || deleteField(),
         colorHex: newFlower.colorHex || deleteField(),
@@ -447,10 +497,30 @@ const Flowers: FC = () => {
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
-            <Button variant="outline" size="sm">
-              <Filter className="mr-2 h-4 w-4" />
-              Фильтр
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant={activeFilter === "all" ? "outline" : "secondary"}
+                  size="sm"
+                  aria-label="Фильтр цветов"
+                >
+                  <Filter className="mr-2 h-4 w-4" />
+                  {activeFilter === "all" ? "Фильтр" : `Фильтр: ${activeFilterLabel}`}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuRadioGroup
+                  value={activeFilter}
+                  onValueChange={(value) => setActiveFilter(value as FlowerFilter)}
+                >
+                  {FLOWER_FILTER_OPTIONS.map((option) => (
+                    <DropdownMenuRadioItem key={option.value} value={option.value}>
+                      {option.label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
               <DialogTrigger asChild>
                 <Button size="sm" onClick={openAddDialog}>
@@ -547,7 +617,7 @@ const Flowers: FC = () => {
                     </Label>
                     <Select
                       value={newFlower.itemType}
-                      onValueChange={(value) => setNewFlower({ ...newFlower, itemType: value as ItemType })}
+                      onValueChange={(value) => setNewFlower(prev => ({ ...prev, itemType: value as ItemType }))}
                     >
                       <SelectTrigger className="col-span-3">
                         <SelectValue placeholder="Выберите вид элемента" />
@@ -594,27 +664,68 @@ const Flowers: FC = () => {
                     <div className="col-span-3 flex items-center">
                       <Switch
                         id="inStock"
-                        checked={newFlower.inStock}
+                        checked={stockState.inStock}
                         onCheckedChange={handleSwitchChange}
                       />
                     </div>
                   </div>
-                  {newFlower.inStock && (
-                    <div className="grid grid-cols-4 items-center gap-4">
-                      <Label htmlFor="stockQuantity" className="text-right">
-                        Количество
-                      </Label>
-                      <Input
-                        id="stockQuantity"
-                        name="stockQuantity"
-                        type="number"
-                        value={newFlower.stockQuantity}
-                        onChange={handleInputChange}
-                        className="col-span-3"
-                        min="0"
-                      />
-                    </div>
+                  {stockState.inStock && (
+                    <>
+                      <div className="grid grid-cols-4 items-start gap-4">
+                        <Label htmlFor="unlimitedStock" className="text-right pt-1">
+                          Не отслеживать количество
+                        </Label>
+                        <div className="col-span-3 space-y-1">
+                          <Switch
+                            id="unlimitedStock"
+                            checked={stockState.unlimited}
+                            onCheckedChange={handleUnlimitedChange}
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Без ограничений по складу — количество не списывается при заказах.
+                          </p>
+                        </div>
+                      </div>
+                      {!stockState.unlimited && (
+                        <div className="grid grid-cols-4 items-start gap-4">
+                          <Label htmlFor="stockQuantity" className="text-right pt-2">
+                            Количество*
+                          </Label>
+                          <div className="col-span-3 space-y-1">
+                            <Input
+                              id="stockQuantity"
+                              name="stockQuantity"
+                              type="number"
+                              value={stockState.quantityInput}
+                              onChange={handleStockQuantityChange}
+                              min="1"
+                              required
+                            />
+                            {stockError && (
+                              <p className="text-xs text-destructive" role="alert">
+                                {stockError}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
+                  <div className="grid grid-cols-4 items-start gap-4">
+                    <Label htmlFor="forCustomBouquet" className="text-right pt-1">
+                      Показывать в конструкторе букета
+                    </Label>
+                    <div className="col-span-3 space-y-1">
+                      <Switch
+                        id="forCustomBouquet"
+                        checked={isFlowerForCustomBouquet(newFlower)}
+                        onCheckedChange={handleForCustomBouquetChange}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Выключите для комнатных растений в горшках и всего, что не ставят в букет.
+                      </p>
+                    </div>
+                  </div>
                   <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="description" className="text-right">
                       Описание
@@ -717,7 +828,7 @@ const Flowers: FC = () => {
                 {filteredFlowers.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-8">
-                      {searchTerm ? "Цветы не найдены" : "Нет доступных цветов"}
+                      {searchTerm || activeFilter !== "all" ? "Цветы не найдены" : "Нет доступных цветов"}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -735,7 +846,14 @@ const Flowers: FC = () => {
                             <Flower className="w-10 h-10 p-2 rounded-full bg-primary/10 text-primary mr-2" />
                           )}
                           <div>
-                            <div>{flower.name.cs || ""}</div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span>{flower.name.cs || ""}</span>
+                              {!isFlowerForCustomBouquet(flower) && (
+                                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                                  Не в конструкторе
+                                </span>
+                              )}
+                            </div>
                             {flower.latinName && (
                               <div className="text-xs text-muted-foreground">
                                 {flower.latinName}
@@ -769,7 +887,7 @@ const Flowers: FC = () => {
                           {flower.inStock ? "Да" : "Нет"}
                         </span>
                       </TableCell>
-                      <TableCell>{flower.stockQuantity}</TableCell>
+                      <TableCell>{formatFlowerStock(flower)}</TableCell>
                       <TableCell className="text-right">
                         <Dialog open={isEditDialogOpen && currentFlower?.id === flower.id} onOpenChange={(open) => !open && setCurrentFlower(null)}>
                           <DialogTrigger asChild>
@@ -871,7 +989,7 @@ const Flowers: FC = () => {
                                 </Label>
                                 <Select
                                   value={newFlower.itemType}
-                                  onValueChange={(value) => setNewFlower({ ...newFlower, itemType: value as ItemType })}
+                                  onValueChange={(value) => setNewFlower(prev => ({ ...prev, itemType: value as ItemType }))}
                                 >
                                   <SelectTrigger className="col-span-3">
                                     <SelectValue placeholder="Выберите вид элемента" />
@@ -918,27 +1036,68 @@ const Flowers: FC = () => {
                                 <div className="col-span-3 flex items-center">
                                   <Switch
                                     id="edit-inStock"
-                                    checked={newFlower.inStock}
+                                    checked={stockState.inStock}
                                     onCheckedChange={handleSwitchChange}
                                   />
                                 </div>
                               </div>
-                              {newFlower.inStock && (
-                                <div className="grid grid-cols-4 items-center gap-4">
-                                  <Label htmlFor="edit-stockQuantity" className="text-right">
-                                    Количество
-                                  </Label>
-                                  <Input
-                                    id="edit-stockQuantity"
-                                    name="stockQuantity"
-                                    type="number"
-                                    value={newFlower.stockQuantity}
-                                    onChange={handleInputChange}
-                                    className="col-span-3"
-                                    min="0"
-                                  />
-                                </div>
+                              {stockState.inStock && (
+                                <>
+                                  <div className="grid grid-cols-4 items-start gap-4">
+                                    <Label htmlFor="edit-unlimitedStock" className="text-right pt-1">
+                                      Не отслеживать количество
+                                    </Label>
+                                    <div className="col-span-3 space-y-1">
+                                      <Switch
+                                        id="edit-unlimitedStock"
+                                        checked={stockState.unlimited}
+                                        onCheckedChange={handleUnlimitedChange}
+                                      />
+                                      <p className="text-xs text-muted-foreground">
+                                        Без ограничений по складу — количество не списывается при заказах.
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {!stockState.unlimited && (
+                                    <div className="grid grid-cols-4 items-start gap-4">
+                                      <Label htmlFor="edit-stockQuantity" className="text-right pt-2">
+                                        Количество*
+                                      </Label>
+                                      <div className="col-span-3 space-y-1">
+                                        <Input
+                                          id="edit-stockQuantity"
+                                          name="stockQuantity"
+                                          type="number"
+                                          value={stockState.quantityInput}
+                                          onChange={handleStockQuantityChange}
+                                          min="1"
+                                          required
+                                        />
+                                        {stockError && (
+                                          <p className="text-xs text-destructive" role="alert">
+                                            {stockError}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
+                                </>
                               )}
+                              <div className="grid grid-cols-4 items-start gap-4">
+                                <Label htmlFor="edit-forCustomBouquet" className="text-right pt-1">
+                                  Показывать в конструкторе букета
+                                </Label>
+                                <div className="col-span-3 space-y-1">
+                                  <Switch
+                                    id="edit-forCustomBouquet"
+                                    checked={isFlowerForCustomBouquet(newFlower)}
+                                    onCheckedChange={handleForCustomBouquetChange}
+                                  />
+                                  <p className="text-xs text-muted-foreground">
+                                    Выключите для комнатных растений в горшках и всего, что не ставят в букет.
+                                  </p>
+                                </div>
+                              </div>
                               <div className="grid grid-cols-4 items-center gap-4">
                                 <Label htmlFor="edit-description" className="text-right">
                                   Описание

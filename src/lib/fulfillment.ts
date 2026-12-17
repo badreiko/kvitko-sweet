@@ -37,3 +37,20 @@ export function woltLink(value?: string) {
     return '';
   }
 }
+
+export function orderStatusLabel(status: string, deliveryType?: 'delivery' | 'pickup'): string {
+  switch (status) {
+    case 'delivered':
+      return deliveryType === 'pickup' ? 'Vyzvednuto' : 'Doručeno';
+    case 'ready':
+      return 'Připraveno k vyzvednutí';
+    case 'shipped':
+      return 'Odesláno';
+    case 'processing':
+      return 'Zpracovává se';
+    case 'cancelled':
+      return 'Zrušeno';
+    default:
+      return 'Čeká na zpracování';
+  }
+}

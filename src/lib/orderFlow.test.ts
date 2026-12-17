@@ -294,4 +294,38 @@ describe('checkout and admin inventory', () => {
     expect(docs.get('products/vase')?.stockQuantity).toBe(3);
     expect(docs.get('orders/old')?.stockDebits).toBeUndefined();
   });
+
+  it('rejects new orders with 503 during maintenance while still allowing idempotency replays', async () => {
+    docs.set('settings/general', { deliveryEnabled: true, enableMaintenance: true });
+    await expect(createOrder(request)).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining('údržby'),
+    });
+    expect(docs.has('orders/new')).toBe(false);
+    expect(docs.get('products/vase')?.stockQuantity).toBe(3);
+
+    docs.set('settings/general', { deliveryEnabled: true, enableMaintenance: false });
+    const created = await createOrder(request);
+    expect(created.totalPrice).toBe(470);
+    expect(docs.get('products/vase')?.stockQuantity).toBe(2);
+
+    docs.set('settings/general', { deliveryEnabled: true, enableMaintenance: true });
+    const replayed = await createOrder(request);
+    expect(replayed).toEqual(created);
+    expect(docs.get('products/vase')?.stockQuantity).toBe(2);
+  });
+
+  it('rejects a custom bouquet order containing a flower with forCustomBouquet === false and accepts missing field', async () => {
+    docs.set('flowers/rose', { name: 'Rose', price: 40, stockQuantity: 6, forCustomBouquet: false });
+    await expect(createOrder(request)).rejects.toMatchObject({ status: 409 });
+    expect(docs.has('orders/new')).toBe(false);
+    expect(docs.get('products/vase')?.stockQuantity).toBe(3);
+    expect(docs.get('flowers/rose')?.stockQuantity).toBe(6);
+
+    // Missing forCustomBouquet field defaults to allowed
+    docs.set('flowers/rose', { name: 'Rose', price: 40, stockQuantity: 6 });
+    const accepted = await createOrder(request);
+    expect(accepted.totalPrice).toBe(470);
+    expect(docs.get('flowers/rose')?.stockQuantity).toBe(0);
+  });
 });

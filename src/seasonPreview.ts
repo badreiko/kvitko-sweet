@@ -47,7 +47,7 @@ document.addEventListener('click', event => {
   const header = document.querySelector('.shop-header')?.getBoundingClientRect();
   if (header && event.clientY < header.bottom) return;
   const controls = document.querySelectorAll<HTMLElement>(
-    'main a[href$="#season-picks"], main a[href="#season-atelier"], .shop-footer summary, main button[type="button"][aria-controls="atelier-picker"]'
+    'main a[href$="#season-picks"], .shop-footer summary, main button[type="button"][aria-controls="atelier-picker"]'
   );
   for (const element of controls) {
     const rect = element.getBoundingClientRect();

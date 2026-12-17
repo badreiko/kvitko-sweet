@@ -77,7 +77,8 @@ export interface HeroSettings {
 
 export interface SiteSettings {
     siteName: string;
-    siteDescription: string;
+    /** Устаревшие поля: оставлены опциональными для совместимости с сохранёнными документами Firestore. */
+    siteDescription?: string;
     contactEmail: string;
     contactPhone: string;
     address: string;
@@ -85,12 +86,12 @@ export interface SiteSettings {
     companyDic?: string;
     companyRegistry?: string;
     enableMaintenance: boolean;
-    currency: string;
-    currencySymbol: string;
-    taxRate: number;
-    minOrderAmount: number;
-    freeShippingThreshold: number;
-    enableStockManagement: boolean;
+    currency?: string;
+    currencySymbol?: string;
+    taxRate?: number;
+    minOrderAmount?: number;
+    freeShippingThreshold?: number;
+    enableStockManagement?: boolean;
     openingHours: OpeningHours;
     mapEmbedUrl: string;
     sectionImages: SectionImages;
@@ -121,7 +122,6 @@ export function publishHome(saved: SiteSettings, changes: Partial<SiteSettings>)
 
 export const defaultSettings: SiteSettings = {
     siteName: "Kvitko Sweet",
-    siteDescription: "Květiny a dárky",
     contactEmail: "",
     contactPhone: "",
     address: "Praha, Česká republika",
@@ -130,12 +130,6 @@ export const defaultSettings: SiteSettings = {
     companyRegistry: "",
     enableMaintenance: false,
     deliveryEnabled: false,
-    currency: "CZK",
-    currencySymbol: "Kč",
-    taxRate: 21,
-    minOrderAmount: 500,
-    freeShippingThreshold: 2000,
-    enableStockManagement: true,
     openingHours: {
         weekdays: "9:00 - 19:00",
         saturday: "9:00 - 17:00",
