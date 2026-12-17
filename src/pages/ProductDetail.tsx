@@ -1,8 +1,10 @@
+import { deliveryLabel } from '@/lib/homePage';
+import { useFulfillment } from '@/context/FulfillmentContext';
 import { useState, useEffect, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
   ChevronRight,
-  Truck,
+  Truck, Store,
   ShoppingBag,
   Share,
   Check,
@@ -25,8 +27,12 @@ import { getActiveTestimonials, Testimonial } from "@/firebase/services/testimon
 import { averageRating, reviewsLabel, reviewsForProduct } from "@/lib/productReviews";
 import { motion, AnimatePresence } from "framer-motion";
 import { effectivePrice, originalPrice } from "@/lib/catalogFilters";
+import { productLimit, remainingQuantity } from "@/lib/cartUtils";
+import { lineTotal } from "@/lib/pricing.mjs";
 
 export default function ProductDetail() {
+  const { delivery, label, address, zones } = useFulfillment();
+  const FulfillmentIcon = delivery ? Truck : Store;
   const { id } = useParams<{ id: string }>();
   const [product, setProduct] = useState<Product | null>(null);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
@@ -35,8 +41,8 @@ export default function ProductDetail() {
   const [categoryName, setCategoryName] = useState<string>("");
   const [categorySlug, setCategorySlug] = useState<string>("");
   const [loading, setLoading] = useState(true);
-  const [quantity, setQuantity] = useState(1);
-  const { addToCart } = useCart();
+  const [selectedQuantity, setQuantity] = useState(1);
+  const { cart, addToCart, loading: cartLoading } = useCart();
 
   // Premium Features States
   const [showLens, setShowLens] = useState(false);
@@ -44,7 +50,12 @@ export default function ProductDetail() {
   const [isAdded, setIsAdded] = useState(false);
   const imageContainerRef = useRef<HTMLDivElement>(null);
 
-  const inStock = product ? product.inStock !== false && product.stockQuantity !== 0 : false;
+  const limit = product ? productLimit(product) : 0;
+  const inStock = limit > 0;
+  const inCart = cart.find(item => item.id === product?.id)?.quantity ?? 0;
+  const remaining = remainingQuantity(limit, inCart);
+  const quantity = Math.min(selectedQuantity, remaining);
+  const canAdd = !cartLoading && quantity > 0;
 
   // Načtení produktu
   useEffect(() => {
@@ -127,24 +138,22 @@ export default function ProductDetail() {
 
   const handleAddToCartMorph = async () => {
     if (!product) return;
-    if (!inStock) {
-      toast.error("Tento produkt je momentálně nedostupný");
-      return;
-    }
+    if (!canAdd) return;
 
     try {
-      // Корректно ждём N последовательных добавлений. CartContext теперь
-      // race-safe (functional setState), но await + последовательно даёт
-      // гарантию, что persist в Firestore запишет финальное значение.
-      for (let i = 0; i < quantity; i++) {
-        await addToCart({
-          id: product.id,
-          name: product.name,
-          price: product.price,
-          imageUrl: product.imageUrl,
-        });
+      const added = await addToCart({
+        id: product.id,
+        name: product.name,
+        price: product.price,
+        imageUrl: product.imageUrl,
+        stockQuantity: limit,
+      }, quantity);
+      if (!added) {
+        toast.error("Požadované množství už není k dispozici.");
+        return;
       }
 
+      setQuantity(1);
       setIsAdded(true);
       toast.success(
         quantity === 1
@@ -351,6 +360,8 @@ export default function ProductDetail() {
                   {typeof product.stockQuantity === "number" && product.stockQuantity > 0 && product.stockQuantity <= 3
                     ? `Skladem — poslední ${product.stockQuantity} ${product.stockQuantity === 1 ? "kus" : "kusy"}`
                     : "Skladem"}
+                  {inCart > 0 && ` · V košíku ${inCart} ks`}
+                  {remaining === 0 && " · Dosažen limit"}
                 </span>
               </div>
             ) : (
@@ -367,6 +378,8 @@ export default function ProductDetail() {
                   variant="ghost"
                   size="icon"
                   onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                  aria-label="Snížit množství"
+                  disabled={!canAdd || quantity <= 1}
                   className="rounded-l-full h-full w-12 hover:bg-muted/50"
                 >
                   <Minus className="h-4 w-4" />
@@ -375,7 +388,9 @@ export default function ProductDetail() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => setQuantity(quantity + 1)}
+                  onClick={() => setQuantity(Math.min(remaining, quantity + 1))}
+                  aria-label="Zvýšit množství"
+                  disabled={!canAdd || quantity >= remaining}
                   className="rounded-r-full h-full w-12 hover:bg-muted/50"
                 >
                   <Plus className="h-4 w-4" />
@@ -388,10 +403,10 @@ export default function ProductDetail() {
                   : 'bg-primary hover:bg-primary/90 text-primary-foreground shadow-primary/30 hover:scale-105'
                   }`}
                 onClick={handleAddToCartMorph}
-                disabled={!inStock}
+                disabled={!canAdd}
               >
                 <AnimatePresence mode="wait">
-                  {isAdded ? (
+                  {isAdded || (inStock && !remaining) ? (
                     <motion.div
                       key="added"
                       initial={{ y: 20, opacity: 0 }}
@@ -411,7 +426,7 @@ export default function ProductDetail() {
                       transition={{ type: "spring", stiffness: 300, damping: 20 }}
                       className="flex items-center justify-center font-medium"
                     >
-                      <ShoppingBag className="mr-2 h-5 w-5" /> Přidat do košíku
+                      <ShoppingBag className="mr-2 h-5 w-5" /> {inStock ? "Přidat do košíku" : "Vyprodáno"}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -422,11 +437,11 @@ export default function ProductDetail() {
             <Card className="mb-6">
               <CardContent className="p-4">
                 <div className="flex items-start gap-3">
-                  <Truck className="h-5 w-5 text-season-clay shrink-0 mt-0.5" />
+                  <FulfillmentIcon className="h-5 w-5 text-season-clay shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-medium">Doručení</p>
+                    <p className="font-medium">{label}</p>
                     <p className="text-sm text-muted-foreground">
-                      Doručení po Praze během 2-3 hodin. <Link to="/delivery" className="text-season-accent hover:underline">Více o doručení</Link>
+                      {delivery ? deliveryLabel(zones) : address} <Link to="/delivery" className="text-season-accent hover:underline">{delivery ? 'Více o doručení' : 'Otevírací doba a trasa'}</Link>
                     </p>
                   </div>
                 </div>
@@ -577,21 +592,21 @@ export default function ProductDetail() {
       </div>
 
       {/* Sticky Bottom Bar pro mobily */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 p-4 border-t border-border/40 bg-background/80 backdrop-blur-xl z-50 shadow-[0_-10px_40px_-10px_rgba(0,0,0,0.1)] pb-[env(safe-area-inset-bottom)]">
+      <div className="md:hidden fixed bottom-[var(--cookie-banner-h,0px)] left-0 right-0 p-4 border-t border-border/40 bg-background/80 backdrop-blur-xl z-50 shadow-[0_-10px_40px_-10px_rgba(0,0,0,0.1)] pb-[env(safe-area-inset-bottom)] transition-[bottom] duration-300">
         <div className="flex items-center justify-between gap-6 max-w-md mx-auto">
           <div className="flex flex-col">
-            <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Celkem</span>
-            <span className="text-xl font-bold font-serif">{product.price * quantity} Kč</span>
+            <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">{quantity ? 'Celkem' : 'Cena za kus'}</span>
+            <span className="text-xl font-bold font-serif">{lineTotal({ price: product.price, quantity: quantity || 1 })} Kč</span>
           </div>
           <Button
             className={`flex-1 h-12 rounded-full transition-all duration-300 font-medium ${isAdded ? 'bg-green-500 hover:bg-green-600 shadow-green-500/20' : 'shadow-primary/20'}`}
             onClick={handleAddToCartMorph}
-            disabled={!inStock}
+            disabled={!canAdd}
           >
-            {isAdded ? (
+            {isAdded || (inStock && !remaining) ? (
               <span className="flex items-center justify-center gap-2"><Check className="h-5 w-5" /> V košíku</span>
             ) : (
-              <span className="flex items-center justify-center gap-2"><ShoppingBag className="h-4 w-4" /> Do košíku</span>
+              <span className="flex items-center justify-center gap-2"><ShoppingBag className="h-4 w-4" /> {inStock ? "Do košíku" : "Vyprodáno"}</span>
             )}
           </Button>
         </div>

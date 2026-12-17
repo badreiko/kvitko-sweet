@@ -82,6 +82,9 @@ def layer_bounds(asset: str, x: float, y: float, w: float, angle: float, opacity
 def update_views() -> None:
     for path in sorted(SCENES.glob('*.json')):
         data = read_scene(path)
+        # У рождественской сцены фиксированный кадр, общий с украшениями SVG.
+        if path.stem == 'christmas-box':
+            continue
         bounds = [b for row in data['layers'] if (b := layer_bounds(*row[:6]))]
         x0 = min(b[0] for b in bounds) - PAD
         y0 = min(b[1] for b in bounds) - PAD
@@ -102,6 +105,9 @@ def main(source_dir: str) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     total = 0
     for asset, w in sorted(widest.items()):
+        # Эти слои подготовлены отдельно от Halloween-Complete.
+        if asset.startswith(('noel-', 'winter-', 'spring-', 'summer-', 'autumn-')):
+            continue
         src = pathlib.Path(source_dir) / f'{asset}.png'
         im = Image.open(src).convert('RGBA')
         target = min(im.width, math.ceil(w / 1000 * STAGE_PX * SOFT.get(asset, 1)))

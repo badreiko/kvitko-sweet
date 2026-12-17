@@ -64,7 +64,7 @@ function buildConfirmationEmail(confirmUrl, siteUrl = DEFAULT_SITE_URL) {
               </a>
             </p>
             <p style="color: #666; font-size: 13px;">
-              Pokud jste se k odběru nepřihlásili, můžete tento e-mail jednoduše ignorovat — nic se nestane a vaše adresa nebude nikam uložena.
+              Pokud jste se k odběru nepřihlásili, můžete tento e-mail jednoduše ignorovat — nic se nestane a vaše adresa bude do 48 hodin automaticky smazána.
             </p>
           </div>
           <div style="background: #333; color: white; padding: 20px; text-align: center; font-size: 12px;">

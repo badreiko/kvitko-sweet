@@ -3,7 +3,8 @@ import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { initializeFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
-import { getAnalytics, isSupported, Analytics } from "firebase/analytics";
+import { getAnalytics, isSupported, setAnalyticsCollectionEnabled, Analytics } from "firebase/analytics";
+import { getCookieConsent, subscribeToConsent } from "@/lib/cookieConsent";
 
 // Firebase конфигурация (можно переопределить через переменные окружения)
 const firebaseConfig = {
@@ -29,7 +30,24 @@ export const db = initializeFirestore(app, {
 });
 export const storage = getStorage(app);
 
-// Analytics только в браузере
-export const analytics: Promise<Analytics | null> = typeof window !== 'undefined'
-  ? isSupported().then(supported => supported ? getAnalytics(app) : null).catch(() => null)
-  : Promise.resolve(null);
+let instance: Analytics | undefined;
+export let analytics: Promise<Analytics | null> = Promise.resolve(null);
+
+function syncAnalytics() {
+  const allowed = getCookieConsent() === 'accepted';
+  if (instance) setAnalyticsCollectionEnabled(instance, allowed);
+  if (!allowed || instance) {
+    analytics = Promise.resolve(allowed && instance ? instance : null);
+    return;
+  }
+  analytics = isSupported().then(supported => {
+    // The visitor may have withdrawn consent while the check was pending.
+    if (!supported || getCookieConsent() !== 'accepted') return null;
+    return instance ??= getAnalytics(app);
+  }).catch(() => null);
+}
+
+if (typeof window !== 'undefined') {
+  syncAnalytics();
+  subscribeToConsent(syncAnalytics);
+}

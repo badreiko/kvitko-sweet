@@ -1,8 +1,10 @@
 import type {
   HeroHolidayId,
+  SeasonId,
   HeroHolidayPeriod,
   HeroImageRatio,
   HeroSettings,
+  ThemePresentation,
   HeroThemeContent,
   HeroThemeId,
   SectionImages,
@@ -26,12 +28,11 @@ export const HERO_THEME_LABELS: Record<HeroThemeId, string> = {
   christmas: 'Рождество',
 };
 
-/** Подсказка, в какой период тема показывается в режиме «По сезону». */
-export const HERO_SEASON_HINTS: Record<(typeof HERO_SEASON_IDS)[number], string> = {
-  spring: 'март – май',
-  summer: 'июнь – август',
-  autumn: 'сентябрь – ноябрь',
-  winter: 'декабрь – февраль',
+export const SEASON_PERIODS: Record<SeasonId, HeroHolidayPeriod> = {
+  spring: { enabled: true, start: '03-01', end: '05-31' },
+  summer: { enabled: true, start: '06-01', end: '08-31' },
+  autumn: { enabled: true, start: '09-01', end: '11-30' },
+  winter: { enabled: true, start: '12-01', end: '02-29' },
 };
 
 export const HERO_HOLIDAY_DEFAULTS: Record<HeroHolidayId, HeroHolidayPeriod> = {
@@ -44,11 +45,13 @@ export const HERO_THEME_DEFAULTS: Record<HeroThemeId, HeroThemeContent> = {
     eyebrow: 'Květinové studio · Praha',
     title: 'Kytice z ranního trhu,',
     highlight: 'u vás do večera.',
-    description: 'Ručně sestavené kytice a květinové dekorace pro každou příležitost. Doručujeme po celé Praze a okolí, obvykle do 90 minut od objednávky.',
+    description: 'Ručně sestavené kytice a květinové dekorace pro každou příležitost. Doručujeme po Praze a okolí.',
     primaryLabel: 'Prohlédnout katalog',
     secondaryLabel: 'nebo vytvořte vlastní kytici',
     imageAlt: 'Květiny Kvitko Sweet',
-    imageFit: 'cover',
+    // При возврате к базовой теме букет должен оставаться целиком, без рамки.
+    // Для прямоугольных фотографий администратор может явно выбрать cover.
+    imageFit: 'contain',
     imageRatio: 'auto',
     signatureKicker: '',
     signatureTitle: '',
@@ -229,18 +232,36 @@ export function parseDayMonth(input: string): string | null {
 function normalizePeriod(value: Partial<HeroHolidayPeriod> | undefined, fallback: HeroHolidayPeriod): HeroHolidayPeriod {
   return {
     enabled: value?.enabled ?? fallback.enabled,
-    start: value?.start && DAY_MONTH.test(value.start) ? value.start : fallback.start,
-    end: value?.end && DAY_MONTH.test(value.end) ? value.end : fallback.end,
+    start: value?.start && parseDayMonth(formatDayMonth(value.start)) === value.start ? value.start : fallback.start,
+    end: value?.end && parseDayMonth(formatDayMonth(value.end)) === value.end ? value.end : fallback.end,
   };
 }
 
+function normalizePresentation(value?: ThemePresentation): ThemePresentation | undefined {
+  if (!value || !['seasonal', 'festive', 'base'].includes(value.style)) return undefined;
+  const ids = Array.isArray(value.pins) ? value.pins.filter(id => typeof id === 'string' && id.trim()) : [];
+  return { style: value.style, optimized: value.optimized === true, pins: [...new Set(ids)].slice(0, 4) };
+}
+
 export function normalizeHeroSettings(value?: Partial<HeroSettings>): HeroSettings {
-  const selectedTheme = HERO_THEME_IDS.includes(value?.selectedTheme as HeroThemeId)
-    ? value!.selectedTheme!
+  const selectedTheme = value?.selectedTheme && HERO_THEME_IDS.includes(value.selectedTheme)
+    ? value.selectedTheme
     : 'default';
   return {
     mode: value?.mode === 'auto' ? 'auto' : 'manual',
     selectedTheme,
+    ...(value?.seasons && { seasons: {
+      spring: normalizePeriod(value.seasons.spring, SEASON_PERIODS.spring),
+      summer: normalizePeriod(value.seasons.summer, SEASON_PERIODS.summer),
+      autumn: normalizePeriod(value.seasons.autumn, SEASON_PERIODS.autumn),
+      winter: normalizePeriod(value.seasons.winter, SEASON_PERIODS.winter),
+    } }),
+    ...(value?.presentations && { presentations: Object.fromEntries(
+      [...HERO_SEASON_IDS, ...HERO_HOLIDAY_IDS].flatMap(id => {
+        const presentation = normalizePresentation(value.presentations?.[id]);
+        return presentation ? [[id, presentation]] : [];
+      }),
+    ) }),
     holidaysEnabled: value?.holidaysEnabled ?? false,
     holidays: {
       halloween: normalizePeriod(value?.holidays?.halloween, HERO_HOLIDAY_DEFAULTS.halloween),
@@ -267,12 +288,26 @@ export function isInPeriod(dayMonth: string, start: string, end: string): boolea
     : dayMonth >= start || dayMonth <= end;
 }
 
-export function currentSeason(date: Date): (typeof HERO_SEASON_IDS)[number] {
-  const month = Number(pragueDayMonth(date).slice(0, 2));
-  if (month >= 3 && month <= 5) return 'spring';
-  if (month >= 6 && month <= 8) return 'summer';
-  if (month >= 9 && month <= 11) return 'autumn';
-  return 'winter';
+export function currentSeason(date: Date, periods = SEASON_PERIODS) {
+  const day = pragueDayMonth(date);
+  return HERO_SEASON_IDS.find(id => {
+    const period = periods[id];
+    return period.enabled && isInPeriod(day, period.start, period.end);
+  });
+}
+
+export function conflictingPeriods(value: HeroSettings) {
+  const groups = [
+    ...(value.mode === 'auto' ? [Object.entries(value.seasons ?? SEASON_PERIODS)] : []),
+    ...(value.holidaysEnabled ? [Object.entries(value.holidays)] : []),
+  ];
+  for (const group of groups) {
+    for (const [index, [id, a]] of group.entries()) {
+      const conflict = group.slice(index + 1).find(([, b]) => a.enabled && b.enabled &&
+        (isInPeriod(a.start, b.start, b.end) || isInPeriod(b.start, a.start, a.end)));
+      if (conflict) return [id, conflict[0]].map(key => HERO_THEME_LABELS[key as HeroThemeId]).join(' и ');
+    }
+  }
 }
 
 export function holidayTheme(
@@ -288,7 +323,8 @@ export function holidayTheme(
 
 /** Сцена темы, если у неё выбран режим «Сцена»; иначе null (картинка). */
 export function heroSceneOf(content: Partial<Pick<HeroThemeContent, 'artMode' | 'scene'>>): HeroSceneId | null {
-  return content.artMode === 'scene' && isHeroSceneId(content.scene) ? content.scene : null;
+  if (content.artMode !== 'scene' || !isHeroSceneId(content.scene)) return null;
+  return content.scene;
 }
 
 /** Тему можно показывать: у неё есть картинка или выбрана сцена. */
@@ -313,8 +349,8 @@ export function resolveHeroTheme(
       themeId = settings.selectedTheme;
     }
   } else {
-    const season = currentSeason(date);
-    if (ready(season)) themeId = season;
+    const season = currentSeason(date, settings.seasons);
+    if (season && ready(season)) themeId = season;
   }
   // Праздник перекрывает и выбранную вручную, и сезонную тему —
   // но только в свой период и только если у него есть изображение.
@@ -326,6 +362,7 @@ export function resolveHeroTheme(
   const legacyImage = sectionImages?.heroSection?.[0];
   return {
     themeId,
+    presentation: themeId === 'default' ? undefined : settings.presentations?.[themeId],
     content: {
       ...content,
       // Одна картинка на все экраны; старая mobileImage — только запасной вариант.
@@ -335,26 +372,9 @@ export function resolveHeroTheme(
 }
 
 export const THEME_PREVIEW_PARAM = 'nahled-motivu';
-const PREVIEW_KEY = 'kvitko:theme-preview';
 
-/**
- * Тема для предпросмотра из адреса (?nahled-motivu=halloween) — видна только
- * в этой вкладке и не сохраняется в базе. ?nahled-motivu=off выключает.
- */
+// Старые прямые ссылки работают только пока параметр присутствует в адресе.
 export function readThemePreview(search: string): HeroThemeId | null {
-  try {
-    const param = new URLSearchParams(search).get(THEME_PREVIEW_PARAM);
-    if (param !== null) {
-      if (HERO_THEME_IDS.includes(param as HeroThemeId)) {
-        sessionStorage.setItem(PREVIEW_KEY, param);
-        return param as HeroThemeId;
-      }
-      sessionStorage.removeItem(PREVIEW_KEY);
-      return null;
-    }
-    const saved = sessionStorage.getItem(PREVIEW_KEY);
-    return HERO_THEME_IDS.includes(saved as HeroThemeId) ? (saved as HeroThemeId) : null;
-  } catch {
-    return null;
-  }
+  const param = new URLSearchParams(search).get(THEME_PREVIEW_PARAM);
+  return HERO_THEME_IDS.find(id => id === param) ?? null;
 }

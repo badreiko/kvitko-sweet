@@ -1,3 +1,11 @@
+import { HomeThemeBar } from './HomeThemeBar';
+import { HomePageEditor } from './HomePageEditor';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { changedSettings } from '@/lib/homeDraft';
+import { normalizeHomePage } from '@/lib/homePage';
 import { getSafeMapEmbedUrl } from "@/lib/mapEmbed";
 import { FC, useState, useEffect, useRef } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -17,9 +25,10 @@ import { storage } from "@/firebase/config";
 import { compressImage, formatFileSize } from "@/utils/imageCompression";
 import { HeroSettingsEditor } from "@/components/admin/HeroSettingsEditor";
 import { useSiteTheme } from "@/context/SiteThemeContext";
-import { HERO_THEME_LABELS, normalizeHeroSettings, resolveHeroTheme } from "@/lib/heroTheme";
+import { conflictingPeriods, HERO_THEME_LABELS, normalizeHeroSettings, resolveHeroTheme } from "@/lib/heroTheme";
 import {
-  getSiteSettings,
+  loadSiteSettings,
+  publishHome,
   updateSiteSettings,
   updateHeroThemeImage,
   SiteSettings,
@@ -30,7 +39,9 @@ import {
 } from "@/firebase/services/settingsService";
 
 const Settings: FC = () => {
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [confirm, setConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const { refresh: refreshSiteTheme } = useSiteTheme();
@@ -44,7 +55,12 @@ const Settings: FC = () => {
   };
   const safeMapEmbedUrl = getSafeMapEmbedUrl(settings.mapEmbedUrl);
   const mapEmbedUrlInvalid = Boolean(settings.mapEmbedUrl.trim()) && !safeMapEmbedUrl;
-  const isDirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
+  const changes = changedSettings(settings, savedSettings);
+  const isDirty = Object.keys(changes).length > 0;
+  const homeDirty = !!(changes.homePage || changes.heroSettings);
+  const hero = normalizeHeroSettings(settings.heroSettings);
+  const conflict = homeDirty && conflictingPeriods(hero);
+  const nextTheme = resolveHeroTheme(hero, settings.sectionImages).themeId;
   const [uploadingSection, setUploadingSection] = useState<string | null>(null);
   const [uploadingHero, setUploadingHero] = useState<string | null>(null);
   const fileInputRefs = {
@@ -55,10 +71,12 @@ const Settings: FC = () => {
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const data = await getSiteSettings();
+        const loaded = await loadSiteSettings();
+        const data = { ...loaded, homePage: normalizeHomePage(loaded.homePage) };
         setSettings(data);
         setSavedSettings(data);
       } catch (error) {
+        setLoadFailed(true);
         console.error("Failed to load settings:", error);
         toast.error("Ошибка при загрузке настроек");
       } finally {
@@ -101,6 +119,7 @@ const Settings: FC = () => {
   };
 
   const handleSaveSettings = async () => {
+    if (isSaving || conflict) return;
     if (mapEmbedUrlInvalid) {
       toast.error("Укажите корректную HTTPS-ссылку для встраивания Google Maps");
       return;
@@ -108,14 +127,25 @@ const Settings: FC = () => {
     setIsSaving(true);
     try {
       const snapshot = settings;
-      await updateSiteSettings(snapshot);
-      setSavedSettings(snapshot);
+      if (homeDirty) {
+        const update = await publishHome(savedSettings, changes);
+        setSavedSettings(prev => ({ ...prev, ...update }));
+        setSettings(prev => ({
+          ...prev, previousHome: update.previousHome, homeRevision: update.homeRevision,
+          ...(prev.heroSettings === snapshot.heroSettings && { heroSettings: update.heroSettings }),
+          ...(prev.homePage === snapshot.homePage && { homePage: update.homePage }),
+        }));
+      } else {
+        await updateSiteSettings(changes);
+        setSavedSettings(snapshot);
+      }
       void refreshSiteTheme();
       const live = resolveHeroTheme(snapshot.heroSettings, snapshot.sectionImages);
       toast.success(`Сохранено. На главной сейчас тема «${HERO_THEME_LABELS[live.themeId]}»`);
     } catch (error) {
       console.error("Error saving settings:", error);
-      toast.error("Ошибка при сохранении настроек");
+      toast.error(error instanceof Error && error.message.startsWith('Главная изменилась')
+        ? error.message : 'Ошибка при сохранении настроек');
     } finally {
       setIsSaving(false);
     }
@@ -144,8 +174,9 @@ const Settings: FC = () => {
       const currentImages = settings.sectionImages?.[sectionKey] || [];
       const newImages = [...currentImages, url];
       const newSectionImages = { ...settings.sectionImages, [sectionKey]: newImages };
-      applyPersisted(prev => ({ ...prev, sectionImages: newSectionImages }));
       await updateSiteSettings({ sectionImages: newSectionImages });
+      applyPersisted(prev => ({ ...prev, sectionImages: newSectionImages }));
+      void refreshSiteTheme();
 
       toast.success("Изображение добавлено!");
     } catch (error) {
@@ -160,7 +191,7 @@ const Settings: FC = () => {
     try {
       // Удаляем из Storage
       const storageRef = ref(storage, imageUrl);
-      await deleteObject(storageRef).catch(() => { });
+      await deleteObject(storageRef).catch(() => undefined);
 
       // Удаляем из массива
       const currentImages = settings.sectionImages?.[sectionKey] || [];
@@ -175,8 +206,9 @@ const Settings: FC = () => {
         delete newSectionImages[sectionKey];
       }
 
-      applyPersisted(prev => ({ ...prev, sectionImages: newSectionImages }));
       await updateSiteSettings({ sectionImages: newSectionImages });
+      applyPersisted(prev => ({ ...prev, sectionImages: newSectionImages }));
+      void refreshSiteTheme();
 
       toast.success("Изображение удалено");
     } catch (error) {
@@ -218,7 +250,7 @@ const Settings: FC = () => {
       void refreshSiteTheme();
       toast.success('Изображение сохранено и уже используется темой');
     } catch (error) {
-      if (uploadedRef) await deleteObject(uploadedRef).catch(() => {});
+      if (uploadedRef) await deleteObject(uploadedRef).catch(() => undefined);
       console.error('Error uploading hero image:', error);
       toast.error('Не удалось сохранить изображение Hero');
     } finally {
@@ -254,6 +286,7 @@ const Settings: FC = () => {
           await deleteObject(imageRef).catch(error => console.error('Failed to remove old hero image:', error));
         }
       }
+      void refreshSiteTheme();
       toast.success('Изображение Hero удалено');
     } catch (error) {
       console.error('Error removing hero image:', error);
@@ -263,6 +296,9 @@ const Settings: FC = () => {
     }
   };
 
+  if (loadFailed) {
+    return <AdminLayout><p role="alert">Настройки не загрузились. Обновите страницу для повторной попытки.</p></AdminLayout>;
+  }
   if (loading) {
     return (
       <AdminLayout>
@@ -276,8 +312,7 @@ const Settings: FC = () => {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        {/* Единственная кнопка сохранения: прилипает к верху и подсвечивается,
-            когда есть несохранённые изменения. */}
+        {/* Общее сохранение также запрашивает подтверждение публикации главной. */}
         <div className="sticky top-0 z-30 -mx-4 md:-mx-8 px-4 md:px-8 py-3 flex flex-wrap justify-between items-center gap-3 bg-background/95 backdrop-blur border-b">
           <div>
             <h2 className="text-2xl font-bold tracking-tight">Настройки</h2>
@@ -286,17 +321,38 @@ const Settings: FC = () => {
             </p>
           </div>
           <Button
-            onClick={handleSaveSettings}
+            onClick={() => homeDirty ? setConfirm(true) : void handleSaveSettings()}
             variant={isDirty ? "default" : "outline"}
-            disabled={!isDirty || isSaving || uploadingHero !== null || uploadingSection !== null}
+            disabled={!isDirty || !!conflict || isSaving || uploadingHero !== null || uploadingSection !== null}
           >
             <Save className="h-4 w-4 mr-2" />
             {isSaving ? "Сохранение..." : "Сохранить все изменения"}
           </Button>
         </div>
 
+        <AlertDialog open={confirm} onOpenChange={setConfirm}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Опубликовать главную страницу?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Посетители увидят тему «{HERO_THEME_LABELS[nextTheme]}».
+                {hero.mode === 'auto' ? ' Включено переключение по сезонам.' : ' Выбрана одна тема.'}
+                {hero.holidaysEnabled && ' В праздничные даты приоритет у праздников.'}
+                {' '}Сохранятся также остальные изменения настроек.
+                {' '}Текущая версия главной будет доступна для возврата.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Отмена</AlertDialogCancel>
+              <AlertDialogAction disabled={isSaving || !!conflict} onClick={() => void handleSaveSettings()}>
+                Опубликовать и сохранить всё
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
         <Tabs defaultValue="general">
-          <TabsList className="grid grid-cols-6 w-full md:w-auto overflow-x-auto">
+          <TabsList className="flex flex-wrap h-auto w-full md:w-auto">
             <TabsTrigger value="general" className="flex items-center gap-2">
               <Globe className="h-4 w-4" />
               <span className="hidden sm:inline">Основные</span>
@@ -311,7 +367,7 @@ const Settings: FC = () => {
             </TabsTrigger>
             <TabsTrigger value="images" className="flex items-center gap-2">
               <Image className="h-4 w-4" />
-              <span className="hidden sm:inline">Главная</span>
+              <span>Главная</span>
             </TabsTrigger>
             <TabsTrigger value="notifications" className="flex items-center gap-2">
               <Bell className="h-4 w-4" />
@@ -401,7 +457,8 @@ const Settings: FC = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="address">Адрес</Label>
+                  <Label htmlFor="address">Адрес по умолчанию</Label>
+                  <p className="text-xs text-muted-foreground">Если активен один магазин, на витрине используются его адрес и часы работы. Измените их в разделе «Магазины».</p>
                   <Input
                     id="address"
                     name="address"
@@ -473,7 +530,7 @@ const Settings: FC = () => {
                 <div>
                   <h3 className="text-lg font-medium mb-4 flex items-center gap-2">
                     <Clock className="w-5 h-5" />
-                    Часы работы
+                    Часы работы по умолчанию
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div className="space-y-2">
@@ -609,7 +666,8 @@ const Settings: FC = () => {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="freeShippingThreshold">Бесплатная доставка от (Kč)</Label>
+                    <Label htmlFor="freeShippingThreshold">Прежний общий порог доставки (Kč)</Label>
+                    <p className="text-xs text-muted-foreground">Для витрины и заказа используются пороги в настройках зон доставки.</p>
                     <Input
                       id="freeShippingThreshold"
                       name="freeShippingThreshold"
@@ -662,22 +720,26 @@ const Settings: FC = () => {
           <TabsContent value="images" className="mt-6">
             <Card>
               <CardHeader>
-                <CardTitle>Разделы главной страницы</CardTitle>
+                <CardTitle>Главная страница</CardTitle>
               </CardHeader>
               <CardContent>
-                <Tabs defaultValue="hero">
-                  <TabsList className="mb-6">
+                <HomeThemeBar settings={settings} saved={savedSettings} onChange={updateHeroDraft}
+                  onRestore={patch => setSettings(prev => ({ ...prev, ...patch }))} />
+                <Tabs defaultValue="structure">
+                  <TabsList className="mb-4 h-auto flex flex-wrap w-fit">
+                    <TabsTrigger value="structure">Структура</TabsTrigger>
                     <TabsTrigger value="hero">Hero</TabsTrigger>
                     <TabsTrigger value="delivery">Доставка</TabsTrigger>
                     <TabsTrigger value="custom-bouquet">Свой букет</TabsTrigger>
                   </TabsList>
 
+                <TabsContent value="structure">
+                  <HomePageEditor value={settings.homePage} onChange={homePage => setSettings(prev => ({ ...prev, homePage }))} />
+                </TabsContent>
+
                 <TabsContent value="hero" className="space-y-4">
-                  <p className="rounded-md bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
-                    Картинки сохраняются сразу при загрузке. Всё остальное — кнопкой «Сохранить все изменения» вверху.
-                  </p>
                   <HeroSettingsEditor
-                    value={normalizeHeroSettings(settings.heroSettings)}
+                    value={hero}
                     legacyImages={settings.sectionImages?.heroSection || []}
                     uploadingSlot={uploadingHero}
                     onChange={updateHeroDraft}
@@ -688,9 +750,10 @@ const Settings: FC = () => {
 
                 {/* Delivery Section Images */}
                 <TabsContent value="delivery" className="space-y-3">
+                  <p className="text-sm text-muted-foreground">Фото видны на компьютере в полном режиме блока магазина или доставки.</p>
                   <ImageUploadHint target="delivery" />
                   <div className="flex justify-between items-center">
-                    <Label>Секция доставки (Doručení květin)</Label>
+                    <Label>Секция магазина и доставки</Label>
                     <div>
                       <input
                         type="file"
@@ -748,7 +811,7 @@ const Settings: FC = () => {
                 <TabsContent value="custom-bouquet" className="space-y-3">
                   <ImageUploadHint target="customBouquet" />
                   <div className="flex justify-between items-center">
-                    <Label>Секция "Создай свой букет" (Vytvořte si vlastní kytici)</Label>
+                    <Label>Примеры букетов для свёрнутого ателье. В раскрытом виде отображается состав из раздела «Цветы».</Label>
                     <div>
                       <input
                         type="file"

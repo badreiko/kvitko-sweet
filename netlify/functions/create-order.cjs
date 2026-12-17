@@ -1,6 +1,6 @@
 // netlify/functions/create-order.cjs
 // Серверное оформление заказа (в т.ч. гостевого). Клиент присылает только
-// идентификаторы товаров, количества и контакты; цены, склад, доставка,
+// идентификаторы, количества, контакты и подтверждённую сумму для сверки; цены, склад, доставка,
 // номер заказа и статусы определяются здесь через Firebase Admin SDK.
 // Письма покупателю и магазину строятся только из серверных данных.
 
@@ -43,8 +43,7 @@ function respond(headers, statusCode, payload) {
 
 // ----------------------------------------------------------------- order
 
-async function loadActiveDoc(admin, collection, id) {
-    const snap = await admin.db.collection(collection).doc(id).get();
+function activeData(snap) {
     if (!snap.exists) return null;
     const data = snap.data();
     if (data.isActive === false) return null;
@@ -54,19 +53,11 @@ async function loadActiveDoc(admin, collection, id) {
 async function createOrder(admin, input, userId, clientIp) {
     const { db, FieldValue, Timestamp } = admin;
 
-    // Справочники вне транзакции: их не меняем, достаточно актуального чтения.
-    const payment = await loadActiveDoc(admin, 'paymentMethods', input.paymentMethodId);
-    if (!payment) throw new OrderError(400, 'Zvolený způsob platby není dostupný.', { field: 'paymentMethodId' });
-
-    let zone = null;
-    let store = null;
-    if (input.delivery.type === 'delivery') {
-        zone = await loadActiveDoc(admin, 'deliveryZones', input.delivery.zoneId);
-        if (!zone) throw new OrderError(400, 'Zvolená zóna doručení není dostupná.', { field: 'zoneId' });
-    } else {
-        store = await loadActiveDoc(admin, 'stores', input.delivery.storeId);
-        if (!store) throw new OrderError(400, 'Zvolená prodejna není dostupná.', { field: 'storeId' });
-    }
+    const paymentRef = db.collection('paymentMethods').doc(input.paymentMethodId);
+    const isDelivery = input.delivery.type === 'delivery';
+    const deliveryRef = isDelivery
+        ? db.collection('deliveryZones').doc(input.delivery.zoneId)
+        : db.collection('stores').doc(input.delivery.storeId);
 
     const now = new Date();
     const dateKey = logic.pragueDateKey(now);
@@ -77,33 +68,42 @@ async function createOrder(admin, input, userId, clientIp) {
     const flowerIds = Array.from(demand.keys());
     const flowerRefs = flowerIds.map(id => db.collection('flowers').doc(id));
 
-    let idempotencyRef = null;
+    const attemptRefs = [];
+    const requestHash = logic.orderRequestHash(input);
     if (input.idempotencyKey) {
-        const scope = userId !== 'guest' ? `uid:${userId}` : `ip:${clientIp}`;
+        // A guest may switch networks while retrying. Also check pre-upgrade IP keys.
+        const scopes = userId === 'guest' ? ['guest', `ip:${clientIp}`] : [`uid:${userId}`];
         const salt = process.env.RATE_LIMIT_SALT || process.env.FIREBASE_PROJECT_ID || '';
-        const docId = logic.idempotencyDocId(scope, input.idempotencyKey, salt);
-        idempotencyRef = db.collection('idempotency').doc(docId);
+        for (const scope of scopes) {
+            const docId = logic.idempotencyDocId(scope, input.idempotencyKey, salt);
+            attemptRefs.push(db.collection('idempotency').doc(docId));
+        }
     }
+    const [idempotencyRef] = attemptRefs;
 
     return db.runTransaction(async tx => {
         // ---- reads (все до первой записи)
-        const refs = [counterRef, ...productRefs, ...flowerRefs];
-        if (idempotencyRef) refs.push(idempotencyRef);
-        const snaps = await tx.getAll(...refs);
-
-        const counterSnap = snaps[0];
-        const productSnaps = snaps.slice(1, 1 + productRefs.length);
-        const flowerSnaps = snaps.slice(1 + productRefs.length, 1 + productRefs.length + flowerRefs.length);
-        const idempotencySnap = idempotencyRef ? snaps[snaps.length - 1] : null;
+        const [counterSnap, paymentSnap, deliverySnap, settingsSnap, ...snaps] = await tx.getAll(
+            counterRef, paymentRef, deliveryRef, db.collection('settings').doc('general'), ...productRefs, ...flowerRefs, ...attemptRefs,
+        );
+        const productSnaps = snaps.slice(0, productRefs.length);
+        const stockCount = productRefs.length + flowerRefs.length;
+        const flowerSnaps = snaps.slice(productRefs.length, stockCount);
 
         // ---- idempotency replay (до проверок склада, чтобы повтор прошёл даже при остатке 0)
-        if (idempotencySnap && idempotencySnap.exists) {
+        for (const idempotencySnap of snaps.slice(stockCount)) {
+            if (!idempotencySnap.exists) continue;
             const existing = idempotencySnap.data();
             const expiresAtMs =
                 existing && existing.expiresAt && typeof existing.expiresAt.toMillis === 'function'
                     ? existing.expiresAt.toMillis()
                     : 0;
             if (expiresAtMs > Date.now() && existing.orderId && existing.orderNumber) {
+                if (existing.requestHash !== requestHash) {
+                    throw new OrderError(409,
+                        `Objednávka ${existing.orderNumber} již byla přijata. Změny se neuložily. Pro úpravu objednávky nás kontaktujte.`,
+                        { field: 'idempotencyKey' });
+                }
                 return {
                     replayed: true,
                     result: {
@@ -115,6 +115,18 @@ async function createOrder(admin, input, userId, clientIp) {
             }
         }
 
+        // Replays still return the original order after the shop changes its delivery policy.
+        if (isDelivery && settingsSnap.data()?.deliveryEnabled !== true) {
+            throw new OrderError(400, 'Doručení není dostupné. Obnovte stránku a zvolte osobní odběr.', { field: 'deliveryType' });
+        }
+        const payment = activeData(paymentSnap);
+        if (!payment) throw new OrderError(400, 'Zvolený způsob platby není dostupný.', { field: 'paymentMethodId' });
+        const zone = isDelivery ? activeData(deliverySnap) : null;
+        const store = isDelivery ? null : activeData(deliverySnap);
+        if (isDelivery && zone?.isActive !== true) {
+            throw new OrderError(400, 'Zvolená zóna doručení není dostupná.', { field: 'zoneId' });
+        }
+        if (!isDelivery && store?.isActive !== true) throw new OrderError(400, 'Zvolená prodejna není dostupná.', { field: 'storeId' });
         const flowerDocs = new Map();
         flowerSnaps.forEach((snap, i) => flowerDocs.set(flowerIds[i], snap.exists ? snap.data() : null));
 
@@ -131,7 +143,7 @@ async function createOrder(admin, input, userId, clientIp) {
                 throw new OrderError(409, MESSAGES.OUT_OF_STOCK, { productId: line.productId });
             }
             const nextStock = logic.nextStockQuantity(product, line.quantity);
-            if (nextStock !== undefined) stockUpdates.push({ ref: productRefs[i], stockQuantity: nextStock });
+            if (nextStock !== undefined) stockUpdates.push({ ref: productRefs[i], stockQuantity: nextStock, quantity: line.quantity });
             items.push({
                 id: line.productId,
                 name: typeof product.name === 'string' ? product.name : logic.getDisplayName(product.name),
@@ -161,9 +173,16 @@ async function createOrder(admin, input, userId, clientIp) {
             if (update) flowerStockUpdates.push({ ref: flowerRefs[i], update });
         });
 
-        const subtotal = logic.roundMoney(items.reduce((s, it) => s + it.price * it.quantity, 0));
-        const deliveryFee = logic.computeDeliveryFee(input.delivery.type, zone, subtotal);
-        const totalPrice = logic.roundMoney(subtotal + deliveryFee);
+        const { subtotal, deliveryFee, totalPrice } = logic.orderTotals(items, input.delivery.type, zone);
+        if (totalPrice !== input.expectedTotal) {
+            throw new OrderError(409, 'Cena objednávky se změnila. Potvrďte prosím novou cenu.', {
+                field: 'expectedTotal',
+                quote: {
+                    items: items.map(({ name, quantity, price }) => ({ name, quantity, price })),
+                    deliveryFee, totalPrice,
+                },
+            });
+        }
 
         const last = counterSnap.exists ? Number(counterSnap.data().last) || 0 : 0;
         const sequence = last + 1;
@@ -177,6 +196,15 @@ async function createOrder(admin, input, userId, clientIp) {
             orderNumber,
             userId,
             items,
+            // Фиксируем только реально списанные позиции, включая упаковку и дополнения.
+            stockDebits: [
+                ...stockUpdates.map(({ ref, quantity }) => ({
+                    collection: 'products', id: ref.id, quantity,
+                })),
+                ...flowerStockUpdates.map(({ ref }) => ({
+                    collection: 'flowers', id: ref.id, quantity: demand.get(ref.id),
+                })),
+            ],
             totalPrice,
             status: 'pending',
             paymentStatus: 'pending',
@@ -192,7 +220,7 @@ async function createOrder(admin, input, userId, clientIp) {
                 zoneId: input.delivery.type === 'delivery' ? input.delivery.zoneId : input.delivery.storeId,
                 zoneName: input.delivery.type === 'delivery'
                     ? String(zone.name || '')
-                    : `${store.name || ''} - ${store.address || ''}, ${store.city || ''}`,
+                    : `${store.name || ''} - ${store.address?.trim() || ''}, ${[store.postalCode, store.city].filter(Boolean).join(' ')}`,
                 price: deliveryFee,
             },
             payment: {
@@ -209,6 +237,7 @@ async function createOrder(admin, input, userId, clientIp) {
         tx.create(orderRef, doc);
         if (idempotencyRef) {
             tx.set(idempotencyRef, {
+                requestHash,
                 orderId: orderRef.id,
                 orderNumber,
                 totalPrice,
@@ -348,6 +377,7 @@ exports.handler = async function (event) {
             const payload = { error: err.userMessage };
             if (err.extra.productId) payload.productId = err.extra.productId;
             if (err.extra.field) payload.field = err.extra.field;
+            if (err.extra.quote) payload.quote = err.extra.quote;
             return respond(headers, err.statusCode, payload);
         }
         console.error('create-order: failed', err);

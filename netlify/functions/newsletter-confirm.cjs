@@ -15,6 +15,15 @@ const {
 
 const DEFAULT_ADMIN_EMAIL = 'kvetiny.na.paloucku@gmail.com';
 
+function isExistingContactError(error) {
+  if (!error || typeof error !== 'object') return false;
+  if (error.statusCode === 409 && error.name !== 'invalid_idempotent_request' && error.name !== 'concurrent_idempotent_requests') {
+    return true;
+  }
+  const message = typeof error.message === 'string' ? error.message.toLowerCase() : '';
+  return /already exists/.test(message) && (error.name === 'validation_error' || error.statusCode === 409 || error.statusCode === 422);
+}
+
 function redirect(siteUrl, status) {
   return {
     statusCode: 302,
@@ -95,24 +104,18 @@ exports.handler = async function (event) {
 
     const resend = new Resend(apiKey);
 
-    // 1. Опционально — добавить контакт в Resend audience.
-    // При ошибке оставляем pending-документ, чтобы пользователь мог повторить позже.
-    const audienceId = process.env.RESEND_AUDIENCE_ID;
-    if (audienceId) {
-      try {
-        const audienceResult = await resend.contacts.create({
-          email,
-          audienceId,
-          unsubscribed: false,
-        });
-        if (audienceResult && audienceResult.error) {
-          console.error('newsletter-confirm: failed to add to Resend audience:', audienceResult.error);
-          return redirect(siteUrl, 'error');
-        }
-      } catch (audienceErr) {
-        console.error('newsletter-confirm: failed to add to Resend audience:', audienceErr);
-        return redirect(siteUrl, 'error');
-      }
+    // Без отдельной аудитории SDK сохраняет подписчика в общем списке Contacts.
+    // До подтверждения записи сохраняем токен, чтобы ссылку можно было открыть снова.
+    const audienceId = process.env.RESEND_AUDIENCE_ID?.trim();
+    const contact = await resend.contacts.create({
+      email,
+      ...(audienceId ? { audienceId } : {}),
+      unsubscribed: false,
+    });
+    const contactSaved = (!contact?.error && Boolean(contact?.data?.id)) || isExistingContactError(contact?.error);
+    if (!contactSaved) {
+      console.error('newsletter-confirm: contact was not saved:', contact?.error?.name);
+      return redirect(siteUrl, 'error');
     }
 
     // 2. Отправить приветственное письмо (ошибка не отменяет подтверждение).

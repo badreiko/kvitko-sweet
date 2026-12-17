@@ -1,8 +1,10 @@
+import { useFulfillment } from '@/context/FulfillmentContext';
 import { Link } from "react-router-dom";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useCart } from "@/context/CartContext";
+import { productLimit } from "@/lib/cartUtils";
 import { ShoppingBag, X, Minus, Plus, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -13,6 +15,7 @@ interface CartDrawerProps {
 }
 
 export function CartDrawer({ children, open, onOpenChange }: CartDrawerProps) {
+  const { delivery, label, stores } = useFulfillment();
     const { cart, removeFromCart, updateQuantity, getTotal, getItemsCount } = useCart();
     const itemsCount = getItemsCount();
 
@@ -97,7 +100,7 @@ export function CartDrawer({ children, open, onOpenChange }: CartDrawerProps) {
                                                         variant="ghost"
                                                         size="icon"
                                                         aria-label="Snížit množství"
-                      onClick={() => updateQuantity(item.id, Math.max(1, item.quantity - 1))}
+                                                        onClick={() => updateQuantity(item.id, Math.max(1, item.quantity - 1))}
                                                         className="h-full w-8 rounded-l-full hover:bg-secondary/50"
                                                     >
                                                         <Minus aria-hidden="true" className="h-3 w-3" />
@@ -107,13 +110,17 @@ export function CartDrawer({ children, open, onOpenChange }: CartDrawerProps) {
                                                         variant="ghost"
                                                         size="icon"
                                                         aria-label="Zvýšit množství"
-                      onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                                                        onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                                                        disabled={item.quantity >= productLimit(item)}
                                                         className="h-full w-8 rounded-r-full hover:bg-secondary/50"
                                                     >
                                                         <Plus aria-hidden="true" className="h-3 w-3" />
                                                     </Button>
                                                 </div>
                                             </div>
+                                            {item.quantity > productLimit(item) && (
+                                                <p className="text-xs text-destructive">Dostupné množství: {productLimit(item)} ks</p>
+                                            )}
                                         </div>
                                     </motion.div>
                                 ))}
@@ -134,8 +141,8 @@ export function CartDrawer({ children, open, onOpenChange }: CartDrawerProps) {
                                 <span>{getTotal()} Kč</span>
                             </div>
                             <div className="flex justify-between text-muted-foreground">
-                                <span>Doprava</span>
-                                <span>Vypočteno v pokladně</span>
+                                <span>{delivery ? 'Doprava' : label}</span>
+                                <span>{delivery ? 'Vypočteno v pokladně' : stores.length ? 'Zdarma' : 'Nedostupné'}</span>
                             </div>
                             <Separator />
                             <div className="flex justify-between text-xl font-serif font-bold">

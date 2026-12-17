@@ -1,3 +1,5 @@
+import { storeAddress } from '@/lib/fulfillment';
+import { useFulfillment } from '@/context/FulfillmentContext';
 // src/components/admin/OrderEditDialog.tsx
 import { FC, useState, useEffect } from "react";
 import {
@@ -21,6 +23,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, Save, Truck, Building, CreditCard, User } from "lucide-react";
 import { toast } from "sonner";
+import { OrderStockError } from "@/lib/orderStock";
+import { orderTotals } from "@/lib/pricing.mjs";
 import { Order, updateOrder, OrderUpdateData } from "@/firebase/services/orderService";
 import { getAllDeliveryZones, getAllPaymentMethods, DeliveryZone, PaymentMethod } from "@/firebase/services/deliverySettingsService";
 import { getAllStores, Store as StoreType } from "@/firebase/services/storeService";
@@ -39,6 +43,7 @@ const OrderEditDialog: FC<OrderEditDialogProps> = ({
     onOrderUpdated
 }) => {
     const [saving, setSaving] = useState(false);
+    const { delivery: allowDelivery } = useFulfillment();
     const [deliveryZones, setDeliveryZones] = useState<DeliveryZone[]>([]);
     const [stores, setStores] = useState<StoreType[]>([]);
     const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
@@ -99,26 +104,14 @@ const OrderEditDialog: FC<OrderEditDialogProps> = ({
         }
     }, [order]);
 
-    const getDeliveryPrice = (itemsTotal: number): number => {
-        if (deliveryType === 'pickup') return 0;
-        const zone = deliveryZones.find(z => z.id === selectedZone);
-        if (!zone) return 0;
-        if (zone.freeOver && itemsTotal >= zone.freeOver) return 0;
-        return zone.price;
-    };
-
-    const calculateNewTotal = (): number => {
-        if (!order) return 0;
-        const itemsTotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-        return itemsTotal + getDeliveryPrice(itemsTotal);
-    };
+    const zone = deliveryZones.find(z => z.id === selectedZone);
+    const { deliveryFee, totalPrice } = orderTotals(order?.items ?? [], deliveryType, zone);
 
     const handleSave = async () => {
         if (!order) return;
 
         setSaving(true);
         try {
-            const zone = deliveryZones.find(z => z.id === selectedZone);
             const store = stores.find(s => s.id === selectedStore);
             const payment = paymentMethods.find(p => p.id === paymentMethodId);
 
@@ -129,9 +122,9 @@ const OrderEditDialog: FC<OrderEditDialogProps> = ({
                     type: deliveryType,
                     zoneId: deliveryType === 'delivery' ? selectedZone : selectedStore,
                     zoneName: deliveryType === 'pickup'
-                        ? (store ? `${store.name} - ${store.address}` : '')
+                        ? (store ? `${store.name} - ${storeAddress(store)}` : '')
                         : (zone?.name || ''),
-                    price: getDeliveryPrice(order.items.reduce((sum, item) => sum + item.price * item.quantity, 0))
+                    price: deliveryFee
                 },
                 payment: {
                     methodId: paymentMethodId,
@@ -144,7 +137,7 @@ const OrderEditDialog: FC<OrderEditDialogProps> = ({
                     phone,
                     note
                 },
-                totalPrice: calculateNewTotal()
+                totalPrice
             };
 
             if (deliveryType === 'delivery') {
@@ -162,7 +155,7 @@ const OrderEditDialog: FC<OrderEditDialogProps> = ({
             onOpenChange(false);
         } catch (error) {
             console.error('Error updating order:', error);
-            toast.error('Ошибка при обновлении заказа');
+            toast.error(error instanceof OrderStockError ? error.message : 'Ошибка при обновлении заказа');
         } finally {
             setSaving(false);
         }
@@ -206,7 +199,7 @@ const OrderEditDialog: FC<OrderEditDialogProps> = ({
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="delivery">🚚 Доставка</SelectItem>
+                                    {(allowDelivery || order?.delivery?.type === 'delivery') && <SelectItem value="delivery">🚚 Доставка</SelectItem>}
                                     <SelectItem value="pickup">🏪 Самовывоз</SelectItem>
                                 </SelectContent>
                             </Select>
@@ -263,7 +256,7 @@ const OrderEditDialog: FC<OrderEditDialogProps> = ({
                         )}
 
                         <div className="bg-muted p-3 rounded-lg">
-                            <p className="text-sm font-medium">Новая сумма заказа: <span className="text-primary">{calculateNewTotal()} Kč</span></p>
+                            <p className="text-sm font-medium">Новая сумма заказа: <span className="text-primary">{totalPrice} Kč</span></p>
                         </div>
                     </TabsContent>
 

@@ -4,6 +4,9 @@
 // Всё здесь детерминировано и покрыто тестами (src/lib/orderLogic.test.ts).
 
 const crypto = require('crypto');
+const {
+    toMoney, roundMoney, effectivePrice, lineTotal, computeDeliveryFee, bouquetTotal, orderTotals,
+} = require('../../../src/lib/pricing.mjs');
 const { HONEYPOT_FIELD, isHoneypotTripped } = require('./honeypot.cjs');
 const { RATE_LIMIT, hashClientKey, evaluateRateLimit } = require('./rateLimit.cjs');
 
@@ -124,6 +127,12 @@ function idempotencyDocId(scope, key, salt) {
     return crypto.createHash('sha256').update(`${salt || ''}|${scope}|${key}`).digest('hex');
 }
 
+// validateOrderInput constructs the normalized fields in a fixed order.
+// The idempotency document needs no copy of addresses, phone numbers or notes.
+function orderRequestHash(input) {
+    return crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex');
+}
+
 /** Картинка товара-букета от клиента: только same-origin путь или https. */
 function sanitizeImageUrl(v) {
     if (typeof v !== 'string' || v.length > LIMITS.IMAGE_URL) return '';
@@ -192,6 +201,7 @@ function validateLineList(list, maxLines, fieldPrefix) {
  *   delivery: { type: 'delivery' | 'pickup', zoneId?, storeId?,
  *               address?: { street, city, postalCode } },
  *   paymentMethodId,
+ *   expectedTotal, // сумма, которую подтвердил покупатель, только для сравнения
  *   idempotencyKey?, // UUID (необязательно) — защита от дублей при повторе запроса
  *   company_fax?     // honeypot — должен быть пустым
  * }
@@ -293,6 +303,9 @@ function validateOrderInput(body) {
 
     // ---- payment
     if (!isValidDocId(body.paymentMethodId)) return fail('paymentMethodId', 'Vyberte prosím způsob platby.');
+    if (toMoney(body.expectedTotal) === null || roundMoney(body.expectedTotal) !== body.expectedTotal) {
+        return fail('expectedTotal', 'Obnovte prosím stránku a zkontrolujte celkovou cenu.');
+    }
 
     // ---- idempotency (optional UUID)
     let idempotencyKey = null;
@@ -315,6 +328,7 @@ function validateOrderInput(body) {
             },
             delivery,
             paymentMethodId: body.paymentMethodId,
+            expectedTotal: body.expectedTotal,
             idempotencyKey,
         },
     };
@@ -322,13 +336,9 @@ function validateOrderInput(body) {
 
 // ----------------------------------------------------------------- pricing
 
-function toMoney(v) {
-    return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
-}
-
 /** Цена к оплате всегда `price`; `discountPrice` — исходная зачёркнутая цена и не используется для оплаты. */
 function effectiveProductPrice(product) {
-    const price = toMoney(product && product.price);
+    const price = toMoney(product && effectivePrice(product));
     return price !== null && price > 0 ? price : null;
 }
 
@@ -408,19 +418,14 @@ function resolveBouquetElement(id, itemType, quantity, flowerDocs) {
     return { id, name: el.name, price: el.price, imageUrl: el.imageUrl };
 }
 
-/**
- * Пересчёт цены одного букета (за 1 шт.) по данным сервера — та же формула,
- * что calculateTotal() в CustomBouquet.tsx: Σ цветы×кол-во + упаковка + Σ дополнения×кол-во.
- */
+/** Проверяем состав и остатки, затем считаем один букет по ценам из Firestore. */
 function priceBouquet(bouquet, flowerDocs, demand) {
     // demand — суммарный спрос по всем букетам заказа (bouquetElementDemand);
     // без него лимит склада проверяется только по этому букету.
     const need = (id, q) => (demand && demand.get(id)) || q;
-    let total = 0;
     let firstImage = '';
     const flowers = bouquet.flowers.map(line => {
         const el = resolveBouquetElement(line.id, 'flower', need(line.id, line.quantity * bouquet.quantity), flowerDocs);
-        total += el.price * line.quantity;
         if (!firstImage && el.imageUrl) firstImage = el.imageUrl;
         return { id: el.id, name: el.name, quantity: line.quantity, price: el.price };
     });
@@ -428,19 +433,17 @@ function priceBouquet(bouquet, flowerDocs, demand) {
     let wrappingImage = '';
     if (bouquet.wrappingId) {
         const el = resolveBouquetElement(bouquet.wrappingId, 'wrapping', need(bouquet.wrappingId, bouquet.quantity), flowerDocs);
-        total += el.price;
         wrappingImage = el.imageUrl;
         wrapping = { id: el.id, name: el.name, price: el.price };
     }
     const additionalItems = bouquet.additionalItems.map(line => {
         const el = resolveBouquetElement(line.id, 'addition', need(line.id, line.quantity * bouquet.quantity), flowerDocs);
-        total += el.price * line.quantity;
         return { id: el.id, name: el.name, quantity: line.quantity, price: el.price };
     });
     const customBouquetData = { flowers, additionalItems, message: bouquet.message };
     if (wrapping) customBouquetData.wrapping = wrapping;
     return {
-        unitPrice: roundMoney(total),
+        unitPrice: bouquetTotal(customBouquetData),
         imageUrl: firstImage || wrappingImage || bouquet.imageUrl || '',
         customBouquetData,
     };
@@ -456,19 +459,6 @@ function bouquetElementDemand(bouquets) {
         b.additionalItems.forEach(l => add(l.id, l.quantity * b.quantity));
     }
     return demand;
-}
-
-function roundMoney(v) {
-    return Math.round(v * 100) / 100;
-}
-
-/** Стоимость доставки — зеркало getDeliveryPrice() из Checkout.tsx. */
-function computeDeliveryFee(deliveryType, zone, subtotal) {
-    if (deliveryType === 'pickup') return 0;
-    if (!zone) return 0;
-    const price = toMoney(zone.price) || 0;
-    if (zone.freeOver && subtotal >= zone.freeOver) return 0;
-    return price;
 }
 
 // ------------------------------------------------------------ order number
@@ -508,12 +498,12 @@ function deliveryDescription(order) {
 
 function itemsHtml(order) {
     return order.items.map(item => {
-        let line = `• ${escapeHtml(item.name)} × ${escapeHtml(item.quantity)} – ${formatKc(roundMoney(item.price * item.quantity))}`;
+        let line = `• ${escapeHtml(item.name)} × ${escapeHtml(item.quantity)} – ${formatKc(lineTotal(item))}`;
         if (item.isCustomBouquet && item.customBouquetData) {
             const b = item.customBouquetData;
             const parts = b.flowers.map(f => `${escapeHtml(f.name)} × ${escapeHtml(f.quantity)}`);
-            if (b.wrapping) parts.push(`obal: ${escapeHtml(b.wrapping.name)}`);
-            b.additionalItems.forEach(a => parts.push(`${escapeHtml(a.name)} × ${escapeHtml(a.quantity)}`));
+            parts.push(b.wrapping ? `obal: ${escapeHtml(b.wrapping.name)}` : 'bez balení');
+            (b.additionalItems || []).forEach(a => parts.push(`${escapeHtml(a.name)} × ${escapeHtml(a.quantity)}`));
             line += `\n   (${parts.join(', ')})`;
             if (b.message) line += `\n   Vzkaz: ${escapeHtml(b.message)}`;
         }
@@ -525,7 +515,7 @@ function totalsHtml(order) {
     const fee = order.delivery.price;
     return `
               <p style="margin: 0 0 6px 0;">Mezisoučet: ${formatKc(order.subtotal)}</p>
-              <p style="margin: 0 0 6px 0;">Doprava: ${fee > 0 ? formatKc(fee) : 'zdarma'}</p>
+              <p style="margin: 0 0 6px 0;">${order.delivery.type === 'pickup' ? 'Osobní odběr' : 'Doprava'}: ${fee > 0 ? formatKc(fee) : 'zdarma'}</p>
               <p style="font-size: 18px; font-weight: bold; margin: 0;">Celkem: ${formatKc(order.totalPrice)}</p>`;
 }
 
@@ -552,7 +542,7 @@ function buildCustomerEmail(order) {
             </div>
 
             <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0;">
-              <h3 style="margin-top: 0; color: #4CAF50;">🚚 Doručení:</h3>
+              <h3 style="margin-top: 0; color: #4CAF50;">${order.delivery.type === 'pickup' ? '🏪 Osobní odběr' : '🚚 Doručení'}:</h3>
               <p><strong>${escapeHtml(d.label)}</strong></p>
               <p>${escapeHtml(d.address)}</p>
             </div>
@@ -605,7 +595,7 @@ function buildShopEmail(order) {
             <pre style="background: white; padding: 15px; border-radius: 5px; white-space: pre-wrap;">${itemsHtml(order)}</pre>
 ${totalsHtml(order)}
 
-            <p><strong>Doručení:</strong> ${escapeHtml(d.label)}</p>
+            <p><strong>Způsob převzetí:</strong> ${escapeHtml(d.label)}</p>
             <p><strong>Adresa:</strong> ${escapeHtml(d.address || 'N/A')}</p>
             <p><strong>Platba:</strong> ${escapeHtml(order.payment.methodName)}</p>
             ${ci.note ? `<p><strong>Poznámka:</strong> ${escapeHtml(ci.note)}</p>` : ''}
@@ -635,6 +625,7 @@ module.exports = {
     isValidDocId,
     isValidIdempotencyKey,
     idempotencyDocId,
+    orderRequestHash,
     sanitizeImageUrl,
     getDisplayName,
     validateOrderInput,
@@ -648,6 +639,7 @@ module.exports = {
     bouquetElementDemand,
     roundMoney,
     computeDeliveryFee,
+    orderTotals,
     pragueDateKey,
     formatOrderNumber,
     hashClientKey,

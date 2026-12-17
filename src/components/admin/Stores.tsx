@@ -1,3 +1,5 @@
+import { storeAddress } from '@/lib/fulfillment';
+import { useQueryClient } from '@tanstack/react-query';
 // src/components/admin/Stores.tsx
 import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -40,7 +42,7 @@ const defaultOpeningHours: OpeningHours = {
     thursday: "09:00 - 18:00",
     friday: "09:00 - 18:00",
     saturday: "10:00 - 14:00",
-    sunday: "Закрыто",
+    sunday: "Zavřeno",
 };
 
 const dayLabels: Record<keyof OpeningHours, string> = {
@@ -54,6 +56,7 @@ const dayLabels: Record<keyof OpeningHours, string> = {
 };
 
 export default function Stores() {
+    const client = useQueryClient();
     const [stores, setStores] = useState<Store[]>([]);
     const [loading, setLoading] = useState(true);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -104,6 +107,7 @@ export default function Stores() {
         try {
             const data = await getAllStores();
             setStores(data);
+            client.setQueryData(['fulfillment', 'stores'], data.filter(store => store.isActive));
         } catch (error) {
             console.error("Error fetching stores:", error);
             toast.error("Ошибка при загрузке магазинов");
@@ -279,7 +283,7 @@ export default function Stores() {
                                         <TableRow key={store.id}>
                                             <TableCell className="font-medium">{store.name}</TableCell>
                                             <TableCell>
-                                                {store.address}, {store.city} {store.postalCode}
+                                                {storeAddress(store)}
                                             </TableCell>
                                             <TableCell>{store.phone}</TableCell>
                                             <TableCell>
@@ -296,6 +300,7 @@ export default function Stores() {
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
+                                                    aria-label={"Редактировать магазин " + store.name}
                                                     onClick={() => handleOpenDialog(store)}
                                                 >
                                                     <Edit className="h-4 w-4" />

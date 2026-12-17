@@ -1,6 +1,8 @@
+import { useFulfillment } from '@/context/FulfillmentContext';
 import Layout from "@/components/layout/Layout";
 
 export default function Terms() {
+  const { delivery, stores, address } = useFulfillment();
     return (
         <Layout>
             <div className="container-custom py-24 min-h-[60vh]">
@@ -39,13 +41,14 @@ export default function Terms() {
                     <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">5. Odstoupení od smlouvy a Reklamace</h2>
                     <p>
                         <strong>Vyloučení práva na odstoupení do 14 dnů:</strong> V souladu s § 1837 písm. c) a d) občanského zákoníku zákazník <strong>nemůže</strong> odstoupit od smlouvy na dodávku zboží, které podléhá rychlé zkáze (řezané květiny a kytice) a u zboží, které bylo upraveno podle osobního přání zákazníka.<br /><br />
-                        <strong>Reklamace (Práva z vadného plnění):</strong> Vzhledem k povaze zboží (kazící se zboží) doporučujeme případné vady (vadnutí květin, mechanické poškození z dopravy) reklamovat bez zbytečného odkladu. Pro úspěšné vyřízení reklamace prosím pošlete fotografii kytice ihned při převzetí nebo nejpozději do 24 hodin od doručení.
+                        <strong>Reklamace (Práva z vadného plnění):</strong> Vzhledem k povaze zboží (kazící se zboží) doporučujeme případné vady (vadnutí květin, mechanické poškození) reklamovat bez zbytečného odkladu. Pro úspěšné vyřízení reklamace prosím pošlete fotografii kytice ihned při převzetí nebo nejpozději do 24 hodin od převzetí.
                     </p>
 
-                    <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">6. Doručování</h2>
-                    <p>
+                    <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">6. Převzetí zboží</h2>
+                    {stores.length > 0 && <p>Objednávku si můžete vyzvednout osobně ve zvolené prodejně{stores.length === 1 ? ' (' + address + ')' : ''}. Osobní odběr je zdarma.</p>}
+                    {delivery && <p>
                         Zboží je doručováno na adresu uvedenou kupujícím. Pokud kupující v dohodnutém čase nezajistí osobu k převzetí, prodávající nenese odpovědnost za znehodnocení. Opakované doručení může být zpoplatněno navíc.
-                    </p>
+                    </p>}
 
                     <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">7. Závěrečná ustanovení</h2>
                     <p>

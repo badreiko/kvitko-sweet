@@ -4,6 +4,20 @@ import { currentSeason, heroRatio, heroSceneOf, holidayTheme, isHeroThemeReady, 
 const image = 'https://example.test/hero.webp';
 
 describe('hero theme selection', () => {
+  it('keeps the whole bouquet when a missing seasonal image falls back to the base theme', () => {
+    const date = new Date('2026-12-16T12:00:00Z');
+    const settings = { mode: 'auto' as const, themes: { autumn: { desktopImage: image } } };
+    const images = { heroSection: ['bouquet.webp'] };
+    const fallback = resolveHeroTheme(settings, images, date);
+    expect(fallback.themeId).toBe('default');
+    expect(fallback.content).toMatchObject({ desktopImage: 'bouquet.webp', imageFit: 'contain' });
+    expect(resolveHeroTheme(undefined, {}).content.imageFit).toBe('contain');
+    const photo = resolveHeroTheme({
+      ...settings, themes: { ...settings.themes, default: { imageFit: 'cover' } },
+    }, images, date);
+    expect(photo.content.imageFit).toBe('cover');
+  });
+
   it('uses Prague dates at season boundaries', () => {
     expect(currentSeason(new Date('2026-02-28T22:30:00Z'))).toBe('winter');
     expect(currentSeason(new Date('2026-02-28T23:30:00Z'))).toBe('spring');
@@ -78,17 +92,11 @@ describe('hero theme selection', () => {
   });
 
   it('previews any theme by link without changing the schedule', () => {
-    const store = new Map<string, string>();
-    globalThis.sessionStorage = {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => { store.set(key, value); },
-      removeItem: (key: string) => { store.delete(key); },
-    } as Storage;
     const settings = { mode: 'manual' as const, holidaysEnabled: false, selectedTheme: 'autumn' as const, themes: { autumn: { desktopImage: image } } };
     expect(resolveHeroTheme(settings, {}, new Date('2026-10-05T12:00:00Z'), 'halloween').themeId).toBe('halloween');
     expect(resolveHeroTheme(settings, {}, new Date('2026-10-05T12:00:00Z'), null).themeId).toBe('autumn');
     expect(readThemePreview('?nahled-motivu=christmas')).toBe('christmas');
-    expect(readThemePreview('')).toBe('christmas');
+    expect(readThemePreview('')).toBeNull();
     expect(readThemePreview('?nahled-motivu=off')).toBeNull();
     expect(readThemePreview('')).toBeNull();
   });

@@ -9,6 +9,7 @@ import { SmartImage } from "@/components/SmartImage";
 import { DepthImage } from "@/components/DepthImage";
 import type { ProductDepthEffect } from "@/firebase/services/productService";
 import { originalPrice } from "@/lib/catalogFilters";
+import { productLimit, remainingQuantity } from "@/lib/cartUtils";
 import { toast } from "sonner";
 
 interface ProductCardProps {
@@ -27,22 +28,27 @@ interface ProductCardProps {
     isBestseller?: boolean;
     isNew?: boolean;
     stockQuantity?: number;
+    inStock?: boolean;
     depthEffect?: ProductDepthEffect;
   };
 }
 
 export function ProductCard({ product }: ProductCardProps) {
-  const { addToCart } = useCart();
+  const { cart, addToCart, loading } = useCart();
+  const limit = productLimit(product);
+  const remaining = remainingQuantity(limit, cart.find(item => item.id === product.id)?.quantity ?? 0);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const handleAddToCart = async () => {
     try {
-      await addToCart({
+      const added = await addToCart({
         id: product.id,
         name: product.name,
         price: product.price,
         imageUrl: product.imageUrl,
+        stockQuantity: limit,
       });
+      if (!added) return;
       toast.success(`${product.name} přidán do košíku`);
     } catch (error) {
       console.error('Failed to add to cart:', error);
@@ -82,7 +88,7 @@ export function ProductCard({ product }: ProductCardProps) {
       >
         {/* Без overflow-hidden на карточке: товар с эффектом объёма выступает
             за верх и бока фото. Обрезку по скруглению делают слои внутри. */}
-        <Card className="border-border/40 bg-background/50 backdrop-blur-sm group-hover:bg-background/80 group-hover:shadow-2xl group-hover:shadow-primary/5 transition-all duration-500 h-full rounded-[24px] flex flex-col">
+        <Card className="shop-product border-border/40 bg-background/50 backdrop-blur-sm group-hover:bg-background/80 group-hover:shadow-2xl group-hover:shadow-primary/5 transition-all duration-500 h-full rounded-[24px] flex flex-col">
           <div className="relative aspect-[4/5]">
             {hasDepth && depth?.foregroundUrl ? (
               <DepthImage
@@ -165,8 +171,9 @@ export function ProductCard({ product }: ProductCardProps) {
           <Button
             className="w-full pointer-events-auto [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:group-hover/card:pointer-events-auto [@media(hover:hover)]:group-focus-within/card:pointer-events-auto bg-white/95 text-primary hover:bg-primary hover:text-white backdrop-blur-md shadow-xl border-none transition-colors"
             onClick={handleAddToCart}
+            disabled={loading || !remaining}
           >
-            Do košíku
+            {!limit ? 'Vyprodáno' : !remaining ? 'V košíku' : 'Do košíku'}
           </Button>
         </div>
       </div>

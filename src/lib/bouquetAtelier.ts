@@ -1,4 +1,5 @@
 import { findPaletteColor } from '@/lib/flowerPalette';
+import { itemsSubtotal } from './pricing.mjs';
 import type { HeroThemeId } from '@/firebase/services/settingsService';
 
 /** Цветок, пригодный для мини-конструктора на главной. */
@@ -136,6 +137,10 @@ export function encodeStems(stems: AtelierStem[]): string {
   const counts = new Map<string, number>();
   for (const stem of stems) counts.set(stem.flowerId, (counts.get(stem.flowerId) ?? 0) + 1);
   return [...counts].map(([id, quantity]) => `${id}:${quantity}`).join(',');
+}
+
+export function atelierSubtotal(stems: AtelierStem[], byId: Map<string, AtelierFlower>) {
+  return itemsSubtotal(stems.map(stem => ({ price: byId.get(stem.flowerId)?.price ?? 0, quantity: 1 })));
 }
 
 export function decodeStems(value: string | null): { id: string; quantity: number }[] {

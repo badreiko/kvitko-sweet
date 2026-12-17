@@ -7,6 +7,7 @@ node_modules
 build
 dist
 .netlify
+.firebase/
 
 # Test coverage
 coverage

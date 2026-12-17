@@ -1,4 +1,6 @@
-import { deleteField, doc, getDoc, setDoc } from 'firebase/firestore';
+import type { HomePageSettings } from '@/lib/homePage';
+import { deleteField, doc, getDoc, setDoc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { publicationUpdate, type HomeDraft } from '@/lib/homeDraft';
 import { db } from '../config';
 import type { HeroSceneId } from '@/lib/heroScenes';
 
@@ -22,6 +24,7 @@ export interface HeroThemeContent {
     highlight: string;
     description: string;
     primaryLabel: string;
+    primaryTarget?: string;
     secondaryLabel: string;
     desktopImage?: string;
     /** Устарело: отдельная мобильная картинка больше не настраивается; читается только как запасная. */
@@ -45,6 +48,14 @@ export interface HeroThemeContent {
 export type HeroImageRatio = 'auto' | '1:1' | '4:5' | '3:4' | '2:3' | '4:3' | '3:2' | '16:9';
 
 export type HeroHolidayId = 'halloween' | 'christmas';
+export type SeasonId = Exclude<HeroThemeId, HeroHolidayId | 'default'>;
+export type SeasonalTheme = Exclude<HeroThemeId, 'default'>;
+
+export interface ThemePresentation {
+    style: 'base' | 'seasonal' | 'festive';
+    optimized: boolean;
+    pins: string[];
+}
 
 /** Период праздника в формате MM-DD (по времени Праги), включительно. */
 export interface HeroHolidayPeriod {
@@ -59,6 +70,8 @@ export interface HeroSettings {
     /** Общий выключатель праздничных тем; работает поверх любого режима. */
     holidaysEnabled: boolean;
     holidays: Record<HeroHolidayId, HeroHolidayPeriod>;
+    seasons?: Record<SeasonId, HeroHolidayPeriod>;
+    presentations?: Partial<Record<SeasonalTheme, ThemePresentation>>;
     themes: Partial<Record<HeroThemeId, Partial<HeroThemeContent>>>;
 }
 
@@ -82,6 +95,11 @@ export interface SiteSettings {
     mapEmbedUrl: string;
     sectionImages: SectionImages;
     heroSettings?: HeroSettings;
+    homePage?: HomePageSettings;
+    previousHome?: HomeDraft;
+    homeRevision?: number;
+    deliveryEnabled?: boolean;
+    woltUrl?: string;
     facebookUrl?: string;
     instagramUrl?: string;
 }
@@ -89,16 +107,29 @@ export interface SiteSettings {
 const SETTINGS_COLLECTION = 'settings';
 const GENERAL_DOC_ID = 'general';
 
+// Снимок и изменение витрины записываются атомарно, включая первую публикацию.
+export function publishHome(saved: SiteSettings, changes: Partial<SiteSettings>) {
+    const target = doc(db, SETTINGS_COLLECTION, GENERAL_DOC_ID);
+    return runTransaction(db, async transaction => {
+        const snapshot = await transaction.get(target);
+        const current = { ...defaultSettings, ...snapshot.data() } as SiteSettings;
+        const update = publicationUpdate(current, saved, changes);
+        transaction.set(target, update, { mergeFields: Object.keys(update) });
+        return update;
+    });
+}
+
 export const defaultSettings: SiteSettings = {
     siteName: "Kvitko Sweet",
     siteDescription: "Květiny a dárky",
-    contactEmail: "info@kvitko-sweet.cz",
-    contactPhone: "+420 123 456 789",
+    contactEmail: "",
+    contactPhone: "",
     address: "Praha, Česká republika",
     companyIco: "",
     companyDic: "",
     companyRegistry: "",
     enableMaintenance: false,
+    deliveryEnabled: false,
     currency: "CZK",
     currencySymbol: "Kč",
     taxRate: 21,
@@ -116,19 +147,33 @@ export const defaultSettings: SiteSettings = {
     instagramUrl: ""
 };
 
+function cloneDefaultSettings(): SiteSettings {
+    return {
+        ...defaultSettings,
+        openingHours: { ...defaultSettings.openingHours },
+        sectionImages: { ...defaultSettings.sectionImages },
+    };
+}
+
+// Редактор должен отличать отсутствие документа от ошибки чтения.
+export async function loadSiteSettings(): Promise<SiteSettings> {
+    const snapshot = await getDoc(doc(db, SETTINGS_COLLECTION, GENERAL_DOC_ID));
+    return snapshot.exists() ? { ...cloneDefaultSettings(), ...snapshot.data() } as SiteSettings : cloneDefaultSettings();
+}
+
+// Keep an open storefront in sync with changes made in another admin tab.
+export function listenSiteSettings(apply: (data: SiteSettings) => void) {
+    return onSnapshot(doc(db, SETTINGS_COLLECTION, GENERAL_DOC_ID), snapshot => {
+        apply(snapshot.exists() ? { ...cloneDefaultSettings(), ...snapshot.data() } as SiteSettings : cloneDefaultSettings());
+    }, error => {
+        console.error('Error listening for site settings:', error);
+        apply(defaultSettings);
+    });
+}
+
 export const getSiteSettings = async (): Promise<SiteSettings> => {
     try {
-        const docRef = doc(db, SETTINGS_COLLECTION, GENERAL_DOC_ID);
-        const docSnap = await getDoc(docRef);
-
-        if (docSnap.exists()) {
-            return { ...defaultSettings, ...docSnap.data() } as SiteSettings;
-        }
-        // Документа нет — отдаём дефолты из памяти. Не пишем их в Firestore:
-        // getSiteSettings вызывается и у гостей, а писать settings может
-        // только админ (rules). Документ создастся при первом сохранении
-        // в админке (updateSiteSettings / updateHeroThemeImage).
-        return defaultSettings;
+        return await loadSiteSettings();
     } catch (error) {
         console.error("Error fetching site settings:", error);
         return defaultSettings;

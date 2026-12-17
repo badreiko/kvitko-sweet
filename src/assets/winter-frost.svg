@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 950 800" fill="#fff">
+  <defs>
+    <radialGradient id="halo">
+      <stop stop-color="#fff" stop-opacity=".85"/>
+      <stop offset=".48" stop-color="#fff" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <g id="crystal" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round">
+      <path id="axis" d="M0-15V15M-4-11L0-7L4-11M-4 11L0 7L4 11"/>
+      <use href="#axis" transform="rotate(60)"/>
+      <use href="#axis" transform="rotate(120)"/>
+    </g>
+    <g id="dust">
+      <circle r="9" fill="url(#halo)"/><circle r="2.2"/>
+      <circle cx="-24" cy="12" r="1.8"/><circle cx="19" cy="-35" r="1.4"/>
+    </g>
+  </defs>
+  <g opacity=".86">
+    <use href="#crystal" transform="translate(178 127) rotate(15) scale(.8)"/>
+    <use href="#crystal" transform="translate(760 90) rotate(48) scale(.62)"/>
+    <use href="#crystal" transform="translate(895 351) rotate(26)"/>
+    <use href="#crystal" transform="translate(120 559) rotate(41) scale(.64)"/>
+    <use href="#dust" x="85" y="271"/><use href="#dust" x="278" y="96"/>
+    <use href="#dust" x="508" y="62"/><use href="#dust" x="715" y="165"/>
+    <use href="#dust" x="855" y="144"/><use href="#dust" x="877" y="522"/>
+    <use href="#dust" x="218" y="564"/><use href="#dust" x="177" y="401"/>
+    <use href="#dust" x="692" y="312"/><use href="#dust" x="621" y="459"/>
+  </g>
+  <g fill="url(#halo)">
+    <circle cx="868" cy="220" r="35"/><circle cx="94" cy="419" r="14"/>
+    <circle cx="238" cy="169" r="21"/><circle cx="670" cy="86" r="20"/>
+    <circle cx="855" cy="431" r="16"/><circle cx="762" cy="549" r="26"/>
+  </g>
+</svg>

@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
+import { getCookieConsent, subscribeToConsent } from "@/lib/cookieConsent";
 import { useParams, Link } from "react-router-dom";
 import { Calendar, User, ArrowLeft, Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { trackBlogView, toggleBlogLike, hasLikedBlog } from "@/utils/blogTrackin
 export default function BlogDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const consent = useSyncExternalStore(subscribeToConsent, getCookieConsent);
   const isAdmin = user?.isAdmin === true;
   const [post, setPost] = useState<BlogPost | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,8 +84,8 @@ export default function BlogDetail() {
   }, [id, isAdmin]);
 
   useEffect(() => {
-    if (post?.published) void trackBlogView(post.id, user?.id);
-  }, [post?.id, post?.published, user?.id]);
+    if (consent === 'accepted' && post?.published) void trackBlogView(post.id, user?.id);
+  }, [consent, post?.id, post?.published, user?.id]);
 
   useEffect(() => {
     let cancelled = false;

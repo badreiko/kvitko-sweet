@@ -1,12 +1,16 @@
+import { useFulfillment } from '@/context/FulfillmentContext';
 // src/pages/Cart.tsx
 import { Link } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useCart } from '@/context/CartContext';
+import { productLimit } from '@/lib/cartUtils';
+import { lineTotal } from '@/lib/pricing.mjs';
 import Layout from "@/components/layout/Layout";
 import { Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
 
 export default function Cart() {
+  const { delivery, label, stores } = useFulfillment();
   const { cart, removeFromCart, updateQuantity, getTotal, clearCart } = useCart();
 
   if (cart.length === 0) {
@@ -49,6 +53,9 @@ export default function Cart() {
                   <div className="flex-1 min-w-0 basis-[calc(100%-6rem)] sm:basis-0">
                     <h3 className="font-semibold break-words">{item.name}</h3>
                     <p className="text-muted-foreground">{item.price} Kč</p>
+                    {item.quantity > productLimit(item) && (
+                      <p className="text-sm text-destructive">Dostupné množství: {productLimit(item)} ks. Upravte prosím košík.</p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-3">
@@ -65,6 +72,7 @@ export default function Cart() {
                       variant="outline"
                       size="icon"
                       aria-label="Zvýšit množství"
+                      disabled={item.quantity >= productLimit(item)}
                       onClick={() => updateQuantity(item.id, item.quantity + 1)}
                     >
                       +
@@ -72,7 +80,7 @@ export default function Cart() {
                   </div>
 
                   <div className="text-right min-w-24">
-                    <p className="font-semibold">{item.price * item.quantity} Kč</p>
+                    <p className="font-semibold">{lineTotal(item)} Kč</p>
                   </div>
 
                   <Button
@@ -110,8 +118,8 @@ export default function Cart() {
                   <span>{getTotal()} Kč</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Doprava:</span>
-                  <span>Vypočteno v dalším kroku</span>
+                  <span className="text-muted-foreground">{delivery ? 'Doprava' : label}:</span>
+                  <span>{delivery ? 'Vypočteno v dalším kroku' : stores.length ? 'Zdarma' : 'Nedostupné'}</span>
                 </div>
 
                 <Separator className="my-4" />

@@ -6,6 +6,7 @@ import {
   getDoc,
   addDoc,
   updateDoc,
+  runTransaction,
   query,
   where,
   orderBy,
@@ -14,6 +15,8 @@ import {
 } from 'firebase/firestore';
 import { db } from '../config';
 import { computeOrderStats } from '@/lib/orderStats';
+import { stockChange, stockMovementFor, StockDebit } from '@/lib/orderStock';
+import type { BouquetData } from '@/lib/bouquetBuilder';
 
 // Определение типов для заказов
 export interface OrderItem {
@@ -23,7 +26,7 @@ export interface OrderItem {
   quantity: number;
   imageUrl?: string;
   isCustomBouquet?: boolean;
-  customBouquetData?: any;
+  customBouquetData?: BouquetData;
 }
 
 export interface Order {
@@ -31,6 +34,7 @@ export interface Order {
   orderNumber: string;
   userId: string;
   items: OrderItem[];
+  stockDebits?: StockDebit[];
   totalPrice: number;
   status: 'pending' | 'processing' | 'ready' | 'shipped' | 'delivered' | 'cancelled';
   paymentStatus?: 'pending' | 'paid' | 'refunded';
@@ -61,13 +65,9 @@ export interface Order {
   deliveryDate?: Date;
 }
 
-export interface CustomBouquet {
+export interface CustomBouquet extends BouquetData {
   id: string;
   userId: string;
-  flowers: { id: string; name: string; quantity: number; price: number }[];
-  wrapping?: { id: string; name: string; price: number };
-  additionalItems?: { id: string; name: string; quantity: number; price: number }[];
-  message?: string;
   totalPrice: number;
   status: 'draft' | 'submitted' | 'confirmed' | 'cancelled';
   createdAt: Date;
@@ -78,7 +78,7 @@ const ORDERS_COLLECTION = 'orders';
 const CUSTOM_BOUQUETS_COLLECTION = 'customBouquets';
 // Запрос на серверное создание заказа (netlify/functions/create-order.cjs).
 // Цены, склад, доставка, номер заказа и статусы считает сервер — клиент
-// присылает только идентификаторы, количества и контакты.
+// присылает подтверждённую сумму только для сверки.
 export interface CreateOrderRequestItem {
   kind: 'product' | 'customBouquet';
   productId?: string;
@@ -94,6 +94,7 @@ export interface CreateOrderRequestItem {
 }
 
 export interface CreateOrderRequest {
+  expectedTotal: number;
   items: CreateOrderRequestItem[];
   customer: {
     firstName: string;
@@ -134,12 +135,26 @@ export interface CreateOrderResult {
   totalPrice: number;
 }
 
+export interface OrderQuote {
+  items: Pick<OrderItem, 'name' | 'quantity' | 'price'>[];
+  deliveryFee: number;
+  totalPrice: number;
+}
+
+function isQuote(value: unknown): value is OrderQuote {
+  const quote = value as Partial<OrderQuote> | null;
+  return !!quote && Number.isFinite(quote.totalPrice) && Number.isFinite(quote.deliveryFee)
+    && Array.isArray(quote.items) && quote.items.length > 0
+    && quote.items.every(item => item && typeof item.name === 'string'
+      && Number.isFinite(item.price) && Number.isInteger(item.quantity));
+}
+
 /** Ошибка create-order с сообщением для покупателя (по-чешски). */
 export class CreateOrderError extends Error {
   status: number;
   field?: string;
   productId?: string;
-  constructor(message: string, status: number, field?: string, productId?: string) {
+  constructor(message: string, status: number, field?: string, productId?: string, readonly quote?: OrderQuote) {
     super(message);
     this.name = 'CreateOrderError';
     this.status = status;
@@ -184,18 +199,20 @@ export const createOrder = async (
       message,
       response.status,
       typeof payload.field === 'string' ? payload.field : undefined,
-      typeof payload.productId === 'string' ? payload.productId : undefined
+      typeof payload.productId === 'string' ? payload.productId : undefined,
+      response.status === 409 && isQuote(payload.quote) ? payload.quote : undefined
     );
   }
 
-  if (typeof payload.orderNumber !== 'string' || typeof payload.orderId !== 'string') {
+  if (typeof payload.orderNumber !== 'string' || typeof payload.orderId !== 'string'
+    || typeof payload.totalPrice !== 'number' || !Number.isFinite(payload.totalPrice)) {
     throw new CreateOrderError(CREATE_ORDER_FALLBACK_MESSAGE, response.status);
   }
 
   return {
     orderId: payload.orderId,
     orderNumber: payload.orderNumber,
-    totalPrice: typeof payload.totalPrice === 'number' ? payload.totalPrice : 0
+    totalPrice: payload.totalPrice
   };
 };
 
@@ -317,19 +334,7 @@ export const updateOrderStatus = async (
   status: Order['status'],
   paymentStatus?: Order['paymentStatus']
 ): Promise<void> => {
-  try {
-    const orderRef = doc(db, ORDERS_COLLECTION, orderId);
-    const updateData: { status: Order['status'], paymentStatus?: Order['paymentStatus'] } = { status };
-
-    if (paymentStatus) {
-      updateData.paymentStatus = paymentStatus;
-    }
-
-    await updateDoc(orderRef, updateData);
-  } catch (error) {
-    console.error('Error updating order status: ', error);
-    throw error;
-  }
+  await updateOrder(orderId, paymentStatus ? { status, paymentStatus } : { status });
 };
 
 // Интерфейс для обновления заказа
@@ -348,16 +353,33 @@ export const updateOrder = async (
   orderId: string,
   updates: OrderUpdateData
 ): Promise<void> => {
-  try {
-    const orderRef = doc(db, ORDERS_COLLECTION, orderId);
-    await updateDoc(orderRef, {
-      ...updates,
-      updatedAt: serverTimestamp()
-    });
-  } catch (error) {
-    console.error('Error updating order: ', error);
-    throw error;
-  }
+  const orderRef = doc(db, ORDERS_COLLECTION, orderId);
+  await runTransaction(db, async tx => {
+    const snapshot = await tx.get(orderRef);
+    if (!snapshot.exists()) throw new Error('Заказ не найден');
+    const order = snapshot.data() as Order;
+    const patch: OrderUpdateData & { stockDebits?: StockDebit[] } = { ...updates };
+
+    // Orders without stockDebits predate server-side stock tracking, so neither
+    // cancelling nor reopening them touches stock (and stockDebits stays undefined).
+    // An empty array is an explicit tracked history.
+    const movement = stockMovementFor(order, updates.status);
+    if (movement.kind !== 'none') {
+      const cancelling = movement.kind === 'restore';
+      const refs = movement.lines.map(line => doc(db, line.collection, line.id));
+      const stocks = await Promise.all(refs.map(ref => tx.get(ref)));
+      const debits: StockDebit[] = [];
+      movement.lines.forEach((line, index) => {
+        const change = stockChange(line, stocks[index].data(), cancelling);
+        if (change) {
+          tx.update(refs[index], change);
+          debits.push(line);
+        }
+      });
+      patch.stockDebits = debits;
+    }
+    tx.update(orderRef, { ...patch, updatedAt: serverTimestamp() });
+  });
 };
 
 // Создание пользовательской кytice

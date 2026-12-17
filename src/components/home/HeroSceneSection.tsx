@@ -1,4 +1,4 @@
-import { forwardRef, lazy, Suspense, useRef, useState, type CSSProperties } from 'react';
+import { forwardRef, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import MagneticButton from '@/components/MagneticButton';
 import type { HeroThemeContent, HeroThemeId } from '@/firebase/services/settingsService';
 import { sceneRatio, type HeroSceneId } from '@/lib/heroScenes';
+import { isHomePreview } from '@/lib/homePreview';
+import { useSiteTheme } from '@/context/SiteThemeContext';
 
 // Слои и физика сцены грузятся отдельным файлом — только если тема со сценой.
 const HeroScene = lazy(() => import('@/components/home/HeroScene'));
@@ -16,6 +18,7 @@ interface HeroSceneSectionProps {
   scene: HeroSceneId;
   /** Настройки загружены — до этого не показываем ни текст, ни сцену. */
   ready: boolean;
+  primaryUrl: string;
 }
 
 
@@ -24,18 +27,35 @@ interface HeroSceneSectionProps {
  * (на телефоне — сцена под текстом). Тексты — из настроек темы в админке.
  */
 export const HeroSceneSection = forwardRef<HTMLElement, HeroSceneSectionProps>(function HeroSceneSection(
-  { themeId, content, scene, ready },
+  { themeId, content, scene, ready, primaryUrl },
   ref,
 ) {
+  const { presentation } = useSiteTheme();
   const [pulse, setPulse] = useState(0);
   const lastPulse = useRef(0);
+  const primaryLink = useRef<HTMLAnchorElement>(null);
   // Наведение на кнопку пускает волну по цветам — не чаще раза в 3 секунды.
-  const wave = () => {
+  const wave = useCallback(() => {
     const now = Date.now();
     if (now - lastPulse.current < 3000) return;
     lastPulse.current = now;
     setPulse(value => value + 1);
-  };
+  }, []);
+  // В предпросмотре сама ссылка остаётся неактивной.
+  useEffect(() => {
+    if (!isHomePreview()) return;
+    let inside = false;
+    const hover = (event: PointerEvent) => {
+      const rect = primaryLink.current?.getBoundingClientRect();
+      if (!rect) return;
+      const over = event.clientX >= rect.left && event.clientX <= rect.right &&
+        event.clientY >= rect.top && event.clientY <= rect.bottom;
+      if (over && !inside) wave();
+      inside = over;
+    };
+    document.addEventListener('pointermove', hover, { passive: true });
+    return () => document.removeEventListener('pointermove', hover);
+  }, [wave]);
   const kicker = content.signatureKicker?.trim();
   const caption = content.signatureTitle?.trim();
 
@@ -43,6 +63,7 @@ export const HeroSceneSection = forwardRef<HTMLElement, HeroSceneSectionProps>(f
     <section
       ref={ref}
       data-theme-palette={themeId}
+      data-scene={scene}
       className="hero-theme hero-theme--scene hero-scene-layout relative overflow-hidden flex flex-col lg:justify-center pt-8 md:pt-12 lg:py-14"
       // Пропорция полного кадра сцены — от неё зависят размеры на всех экранах.
       style={{ '--scene-ratio': String(sceneRatio(scene)) } as CSSProperties}
@@ -74,7 +95,7 @@ export const HeroSceneSection = forwardRef<HTMLElement, HeroSceneSectionProps>(f
                 onFocus={wave}
                 asChild
               >
-                <Link to="/catalog">
+                <Link ref={primaryLink} to={primaryUrl} reloadDocument={primaryUrl.startsWith('#')}>
                   {content.primaryLabel}
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
@@ -102,7 +123,7 @@ export const HeroSceneSection = forwardRef<HTMLElement, HeroSceneSectionProps>(f
       <div className="hero-scene-frame mt-6 lg:mt-0">
         {ready && (
           <Suspense fallback={null}>
-            <HeroScene scene={scene} pulse={pulse} />
+            <HeroScene scene={scene} pulse={pulse} simplified={presentation?.optimized} />
           </Suspense>
         )}
       </div>

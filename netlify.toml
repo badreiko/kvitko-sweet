@@ -42,3 +42,8 @@
   # firebase-admin (create-order) не бандлим — подключается из node_modules как есть.
   external_node_modules = ["firebase-admin"]
 
+[functions."create-order"]
+  # Include the shared ESM calculator in the CommonJS function bundle.
+  node_bundler = "esbuild"
+  external_node_modules = ["firebase-admin"]
+

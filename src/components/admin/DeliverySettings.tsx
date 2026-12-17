@@ -1,3 +1,5 @@
+import { FulfillmentSettings } from './FulfillmentSettings';
+import { useQueryClient } from '@tanstack/react-query';
 // src/components/admin/DeliverySettings.tsx
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
@@ -90,6 +92,7 @@ const paymentIcons: Record<string, React.ComponentType<{ className?: string }>> 
 };
 
 export default function DeliverySettings() {
+    const client = useQueryClient();
     const [loading, setLoading] = useState(true);
     const [zones, setZones] = useState<DeliveryZone[]>([]);
     const [options, setOptions] = useState<DeliveryOption[]>([]);
@@ -154,6 +157,7 @@ export default function DeliverySettings() {
                 getAllFAQ()
             ]);
             setZones(zonesData);
+            client.setQueryData(['fulfillment', 'zones'], zonesData.filter(zone => zone.isActive));
             setOptions(optionsData);
             setPaymentMethods(paymentsData);
             setFaqItems(faqData);
@@ -447,7 +451,7 @@ export default function DeliverySettings() {
     return (
         <AdminLayout>
             <div className="space-y-6">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-wrap gap-3 items-center justify-between">
                     <div>
                         <h1 className="text-3xl font-bold">Настройки доставки</h1>
                         <p className="text-muted-foreground">
@@ -474,8 +478,9 @@ export default function DeliverySettings() {
                     </div>
                 </div>
 
+                <FulfillmentSettings activeZones={zones.filter(zone => zone.isActive).length} />
                 <Tabs defaultValue="zones" className="w-full">
-                    <TabsList>
+                    <TabsList className="flex h-auto flex-wrap justify-start gap-1">
                         <TabsTrigger value="zones">Зоны доставки ({zones.length})</TabsTrigger>
                         <TabsTrigger value="options">Опции ({options.length})</TabsTrigger>
                         <TabsTrigger value="payments">Оплата ({paymentMethods.length})</TabsTrigger>

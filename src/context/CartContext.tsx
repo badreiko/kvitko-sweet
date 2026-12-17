@@ -16,6 +16,8 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from './AuthContext';
+import { itemsSubtotal } from '@/lib/pricing.mjs';
+import type { BouquetData } from '@/lib/bouquetBuilder';
 
 export interface CartItem {
   id: string;
@@ -23,14 +25,15 @@ export interface CartItem {
   price: number;
   quantity: number;
   imageUrl: string;
+  stockQuantity?: number;
   isCustomBouquet?: boolean;
-  customBouquetData?: any;
+  customBouquetData?: BouquetData;
 }
 
 interface CartContextType {
   cart: CartItem[];
   loading: boolean;
-  addToCart: (item: Omit<CartItem, "quantity">) => Promise<void>;
+  addToCart: (item: Omit<CartItem, "quantity">, quantity?: number) => Promise<boolean>;
   removeFromCart: (itemId: string) => Promise<void>;
   updateQuantity: (itemId: string, quantity: number) => Promise<void>;
   getTotal: () => number;
@@ -53,10 +56,21 @@ export function useCart() {
 }
 
 import { mergeCartItems } from './cartMerge';
-import { clampQuantity, sanitizeGuestCart } from '../lib/cartUtils';
+import { addCartItems, changeQuantity, clampQuantity, productLimit, sanitizeGuestCart } from '../lib/cartUtils';
 
 const mergeAndClamp = (items: CartItem[]) =>
   mergeCartItems(items).map(item => ({ ...item, quantity: clampQuantity(item.quantity) }));
+
+async function refreshStock(item: CartItem): Promise<CartItem> {
+  if (item.isCustomBouquet) return item;
+  try {
+    const snapshot = await getDoc(doc(db, 'products', item.id));
+    return { ...item, stockQuantity: snapshot.exists() ? productLimit(snapshot.data()) : 0 };
+  } catch {
+    // Keep the last known limit offline. The server verifies stock on every order.
+    return item;
+  }
+}
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -96,13 +110,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
       try {
         const guestCart = localStorage.getItem(GUEST_CART_KEY);
         const guestItems = sanitizeGuestCart(guestCart);
-        let resolved = guestItems;
+        let resolved = mergeAndClamp(guestItems);
         if (userId) {
           const cartDoc = await getDoc(doc(db, CARTS_COLLECTION, userId));
           if (cancelled) return;
           const serverItems = cartDoc.exists() ? sanitizeGuestCart(cartDoc.data().items) : [];
           resolved = mergeAndClamp([...serverItems, ...guestItems]);
         }
+        resolved = await Promise.all(resolved.map(refreshStock));
         if (cancelled) return;
         for (const operation of pendingOpsRef.current) resolved = operation(resolved);
         pendingOpsRef.current = [];
@@ -137,23 +152,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const changeCart = useCallback(async (operation: (items: CartItem[]) => CartItem[]) => {
     const nextCart = operation(cartRef.current);
+    if (nextCart === cartRef.current) return false;
     cartRef.current = nextCart;
     setCart(nextCart);
     if (loadingRef.current) {
       pendingOpsRef.current.push(operation);
-      return;
+      return true;
     }
     await saveCartToDatabase(nextCart);
+    return true;
   }, [saveCartToDatabase]);
 
-  const addToCart = useCallback(async (item: Omit<CartItem, "quantity">) => {
-    await changeCart(current => {
-      const idx = current.findIndex(i => i.id === item.id);
-      return idx >= 0
-        ? current.map((it, i) => i === idx
-          ? { ...it, quantity: clampQuantity(it.quantity + 1) } : it)
-        : [...current, { ...item, quantity: 1 }];
-    });
+  const addToCart = useCallback(async (item: Omit<CartItem, "quantity">, quantity = 1) => {
+    return changeCart(current => addCartItems(current, item, quantity));
   }, [changeCart]);
 
   const removeFromCart = useCallback(async (itemId: string) => {
@@ -163,12 +174,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const updateQuantity = useCallback(async (itemId: string, quantity: number) => {
     if (quantity <= 0) return removeFromCart(itemId);
     await changeCart(current => current.map(item =>
-      item.id === itemId ? { ...item, quantity: clampQuantity(quantity) } : item
+      item.id === itemId ? changeQuantity(item, quantity) : item
     ));
   }, [changeCart, removeFromCart]);
 
   const getTotal = useCallback(() => {
-    return cart.reduce((total, item) => total + item.price * item.quantity, 0);
+    return itemsSubtotal(cart);
   }, [cart]);
 
   const getItemsCount = useCallback(() => {

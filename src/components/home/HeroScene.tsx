@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { isHomePreview } from '@/lib/homePreview';
 import { HERO_SCENES, sceneData, type HeroSceneId } from '@/lib/heroScenes';
 import {
   createLayers, pickLayer, settleLayers, startPulse, stepLayers,
@@ -35,6 +36,7 @@ function alphaMap(img: HTMLImageElement): AlphaMap {
 
 interface HeroSceneProps {
   scene: HeroSceneId;
+  simplified?: boolean;
   /** Меняется → по сцене проходит волна (например, при наведении на кнопку). */
   pulse?: number;
   /** В предпросмотре админки сцена не перехватывает касания. */
@@ -43,7 +45,7 @@ interface HeroSceneProps {
   style?: CSSProperties;
 }
 
-export default function HeroScene({ scene, pulse = 0, interactive = true, className = '', style }: HeroSceneProps) {
+export default function HeroScene({ scene, simplified, pulse = 0, interactive = true, className = '', style }: HeroSceneProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const imgRefs = useRef<(HTMLImageElement | null)[]>([]);
   const layersRef = useRef<LayerState[]>([]);
@@ -54,7 +56,15 @@ export default function HeroScene({ scene, pulse = 0, interactive = true, classN
   const loaded = loadedScene === scene;
   const [animating, setAnimating] = useState(false);
   const reducedRef = useRef(false);
-  const { view, layers: specs } = sceneData(scene);
+  const { view, layers: original } = sceneData(scene);
+  // Убираем только отдельные лепестки и листья по краям. Геометрия и физика букета остаются прежними.
+  const specs = useMemo(() => {
+    if (!simplified) return original;
+    if (scene === 'autumn-vase') return original.filter(([name, x]) => !(name === 'fallen-leaf' && x > 780));
+    if (scene === 'witch-hat') return original.filter(([name, x, , width]) =>
+      !(name.includes('petal') && width <= 32) && !(name === 'fallen-leaf' && x < 220));
+    return original;
+  }, [original, scene, simplified]);
   // Кадр сцены: всё видимое целиком, без обрезки.
   const [vx, vy, vx1, vy1] = view;
   const vw = vx1 - vx;
@@ -177,29 +187,44 @@ export default function HeroScene({ scene, pulse = 0, interactive = true, classN
     kickRef.current();
   }, [pulse, loaded]);
 
-  const updatePointer = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (reducedRef.current) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0) {
-      pointerRef.current.on = false;
-      return;
-    }
+  const releasePointer = useCallback((event?: Pick<PointerEvent, 'type' | 'pointerType'>) => {
+    if (event?.type === 'pointerup' && event.pointerType === 'mouse') return;
+    if (!pointerRef.current.on) return;
+    pointerRef.current.on = false;
+    kickRef.current();
+  }, []);
+  const updatePointer = useCallback((event: Pick<PointerEvent, 'clientX' | 'clientY'>) => {
+    if (reducedRef.current || !stageRef.current) return;
+    const box = stageRef.current.getBoundingClientRect();
+    if (!box.width || !box.height || event.clientX < box.left || event.clientX > box.right ||
+        event.clientY < box.top || event.clientY > box.bottom) return releasePointer();
     pointerRef.current = {
       x: vx + ((event.clientX - box.left) / box.width) * vw,
       y: vy + ((event.clientY - box.top) / box.height) * vh,
       on: true,
     };
     kickRef.current();
-  };
-  const releasePointer = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.type === 'pointerup' && event.pointerType === 'mouse') return;
-    pointerRef.current = { ...pointerRef.current, on: false };
-    kickRef.current();
-  };
+  }, [vx, vy, vw, vh, releasePointer]);
+
+  // В iframe корень inert, чтобы исключить покупки и переходы. Координаты
+  // доступны на документе без включения кнопок и ссылок страницы.
+  useEffect(() => {
+    if (!interactive || !isHomePreview()) return;
+    const controller = new AbortController();
+    const options = { signal: controller.signal, passive: true };
+    document.addEventListener('pointermove', updatePointer, options);
+    document.addEventListener('pointerdown', updatePointer, options);
+    document.addEventListener('pointerup', releasePointer, options);
+    document.addEventListener('pointercancel', releasePointer, options);
+    document.documentElement.addEventListener('pointerleave', releasePointer, options);
+    document.addEventListener('scroll', () => releasePointer(), options);
+    return () => controller.abort();
+  }, [interactive, updatePointer, releasePointer]);
 
   return (
     <div
       ref={stageRef}
+      data-scene={scene}
       role="img"
       aria-label={HERO_SCENES[scene].ariaLabel}
       className={`hero-scene ${loaded ? 'is-loaded' : ''} ${animating ? 'is-animating' : ''} ${className}`}

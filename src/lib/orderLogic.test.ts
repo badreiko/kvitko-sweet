@@ -21,6 +21,7 @@ const validBody = () => ({
     address: { street: 'Květinová 123', city: 'Praha', postalCode: '11000' },
   },
   paymentMethodId: 'cash',
+  expectedTotal: 599.90,
   company_fax: '',
 });
 
@@ -31,6 +32,14 @@ describe('MESSAGES', () => {
 });
 
 describe('validateOrderInput', () => {
+  it('requires a valid confirmed amount in CZK', () => {
+    for (const expectedTotal of [undefined, null, '100', -1, 0.001, Infinity, NaN]) {
+      expect(logic.validateOrderInput({ ...validBody(), expectedTotal })).toMatchObject({
+        ok: false, field: 'expectedTotal',
+      });
+    }
+  });
+
   it('accepts and normalizes a valid delivery order', () => {
     const r = logic.validateOrderInput(validBody());
     expect(r.ok).toBe(true);
@@ -148,6 +157,35 @@ describe('validateOrderInput', () => {
     const noFlowers = validBody();
     noFlowers.items = [{ kind: 'customBouquet', quantity: 1, bouquet: { flowers: [] } } as never];
     expect(logic.validateOrderInput(noFlowers).ok).toBe(false);
+
+    // Flowers only: no wrappingId key and empty or omitted additionalItems
+    const flowersOnlyEmptyAdditions = validBody();
+    flowersOnlyEmptyAdditions.items = [{
+      kind: 'customBouquet',
+      quantity: 1,
+      bouquet: { flowers: [{ id: 'f1', quantity: 3 }], additionalItems: [], message: '' },
+    } as never];
+    const rEmpty = logic.validateOrderInput(flowersOnlyEmptyAdditions);
+    expect(rEmpty.ok).toBe(true);
+    expect(rEmpty.value.bouquets[0]).toMatchObject({
+      flowers: [{ id: 'f1', quantity: 3 }],
+      wrappingId: null,
+      additionalItems: [],
+    });
+
+    const flowersOnlyNoAdditionsKey = validBody();
+    flowersOnlyNoAdditionsKey.items = [{
+      kind: 'customBouquet',
+      quantity: 1,
+      bouquet: { flowers: [{ id: 'f1', quantity: 2 }] },
+    } as never];
+    const rOmitted = logic.validateOrderInput(flowersOnlyNoAdditionsKey);
+    expect(rOmitted.ok).toBe(true);
+    expect(rOmitted.value.bouquets[0]).toMatchObject({
+      flowers: [{ id: 'f1', quantity: 2 }],
+      wrappingId: null,
+      additionalItems: [],
+    });
   });
 });
 
@@ -233,7 +271,7 @@ describe('custom bouquet pricing and flower stock', () => {
     expect(logic.STATIC_BOUQUET_ITEMS).toBeUndefined();
   });
 
-  it('recomputes like CustomBouquet.calculateTotal (flowers×qty + wrapping + additions×qty)', () => {
+  it('prices one bouquet using the catalog values for flowers, wrapping and additions', () => {
     const r = logic.priceBouquet({
       quantity: 1, imageUrl: '', message: 'Hi',
       flowers: [{ id: 'f1', quantity: 3 }, { id: 'f2', quantity: 2 }],
@@ -246,6 +284,29 @@ describe('custom bouquet pricing and flower stock', () => {
     expect(r.customBouquetData.flowers[0]).toEqual({ id: 'f1', name: 'Růže', quantity: 3, price: 40 });
     expect(r.customBouquetData.wrapping).toEqual({ id: 'w1', name: 'Papír', price: 60 });
     expect(r.customBouquetData.message).toBe('Hi');
+  });
+
+  it('prices a flowers-only bouquet without wrapping or additions and tracks flower-only demand', () => {
+    const flowersOnlyDocs = new Map<string, unknown>([
+      ['f1', { name: { cs: 'Růže' }, price: 40, itemType: 'flower', inStock: true, stockQuantity: 10, imageUrl: 'https://x/r.webp' }],
+    ]);
+    const bouquet = {
+      quantity: 2, imageUrl: '', message: '',
+      flowers: [{ id: 'f1', quantity: 3 }],
+      wrappingId: null,
+      additionalItems: [] as unknown[],
+    };
+    const demand = logic.bouquetElementDemand([bouquet]);
+    expect(Array.from(demand.entries())).toEqual([['f1', 6]]);
+
+    const r = logic.priceBouquet(bouquet, flowersOnlyDocs, demand);
+    expect(r.unitPrice).toBe(120);
+    expect(r.customBouquetData).toEqual({
+      flowers: [{ id: 'f1', name: 'Růže', quantity: 3, price: 40 }],
+      additionalItems: [],
+      message: '',
+    });
+    expect(r.customBouquetData).not.toHaveProperty('wrapping');
   });
 
   it('rejects missing legacy id "1" with 409 UNAVAILABLE instead of static fallback', () => {
@@ -295,7 +356,7 @@ describe('custom bouquet pricing and flower stock', () => {
   });
 });
 
-describe('computeDeliveryFee (mirror of Checkout.getDeliveryPrice)', () => {
+describe('computeDeliveryFee', () => {
   const zone = { price: 150, freeOver: 1500 };
   it('pickup is free', () => expect(logic.computeDeliveryFee('pickup', zone, 10)).toBe(0));
   it('charges zone price under freeOver', () => expect(logic.computeDeliveryFee('delivery', zone, 1499)).toBe(150));
@@ -371,6 +432,38 @@ describe('emails', () => {
     const c = logic.buildCustomerEmail(pickup);
     expect(c.html).toContain('Osobní odběr');
     expect(c.html).toContain('Prodejna - Hlavní 5, Praha');
-    expect(c.html).toContain('Doprava: zdarma');
+    expect(c.html).toContain('Osobní odběr: zdarma');
+    expect(c.html).not.toContain('🚚 Doručení');
+  });
+  it('prints bez balení for a custom bouquet without wrapping and obal: NAME when wrapped', () => {
+    const bareOrder = {
+      ...order,
+      items: [{
+        id: 'b1', name: 'Vlastní kytice', price: 120, quantity: 1, isCustomBouquet: true,
+        customBouquetData: {
+          flowers: [{ id: 'f1', name: 'Růže', quantity: 3, price: 40 }],
+          additionalItems: [],
+          message: '',
+        },
+      }],
+    };
+    expect(logic.buildCustomerEmail(bareOrder).html).toContain('(Růže × 3, bez balení)');
+    expect(logic.buildShopEmail(bareOrder).html).toContain('(Růže × 3, bez balení)');
+
+    const wrappedOrder = {
+      ...order,
+      items: [{
+        id: 'b2', name: 'Vlastní kytice', price: 180, quantity: 1, isCustomBouquet: true,
+        customBouquetData: {
+          flowers: [{ id: 'f1', name: 'Růže', quantity: 3, price: 40 }],
+          wrapping: { id: 'w1', name: 'Papír', price: 60 },
+          additionalItems: [],
+          message: '',
+        },
+      }],
+    };
+    const wrappedHtml = logic.buildCustomerEmail(wrappedOrder).html;
+    expect(wrappedHtml).toContain('(Růže × 3, obal: Papír)');
+    expect(wrappedHtml).not.toContain('bez balení');
   });
 });

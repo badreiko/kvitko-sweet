@@ -1,6 +1,8 @@
+import { useFulfillment } from '@/context/FulfillmentContext';
 import Layout from "@/components/layout/Layout";
 
 export default function Privacy() {
+  const { delivery } = useFulfillment();
     return (
         <Layout>
             <div className="container-custom py-24 min-h-[60vh]">
@@ -28,7 +30,7 @@ export default function Privacy() {
                             <li>Jméno a příjmení kupujícího</li>
                             <li>E-mailová adresa a telefonní číslo</li>
                             <li>Fakturační adresa</li>
-                            <li>Doručovací adresa (včetně jména příjemce a telefonního čísla obdarovaného pro potřeby doručení kurýrem)</li>
+                            {delivery && <li>Doručovací adresa (včetně jména příjemce a telefonního čísla obdarovaného pro potřeby doručení kurýrem)</li>}
                             <li>Záznamy o historii nákupů</li>
                             <li>IP adresa a informace o vašem internetovém prohlížeči.</li>
                         </ul>
@@ -36,14 +38,14 @@ export default function Privacy() {
                     <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">3. Proč údaje zpracováváme? (Účel a právní základ)</h2>
                     <p>
                         Vaše osobní údaje zpracováváme z těchto legitimních důvodů:<br />
-                        <strong>a) Vytvoření a doručení objednávky:</strong> Potřebujeme znát, komu kytici doručujeme a na jaké telefonní číslo kurýr zavolá. Právním základem je <em>plnění smlouvy</em>.<br />
+                        <strong>a) Vyřízení objednávky:</strong> Kontaktní údaje používáme k vyřízení a předání objednávky.{delivery && ' Pro doručení kurýrem potřebujeme také adresu a kontakt na příjemce.'} Právním základem je <em>plnění smlouvy</em>.<br />
                         <strong>b) Ze zákona:</strong> Podle zákona o účetnictví musíme uchovávat faktury s vašimi údaji. Právním základem je <em>plnění právní povinnosti</em>.<br />
                         <strong>c) Považujeme to za náš oprávněný zájem:</strong> Pro účely vyřizování případných budoucích reklamací nebo zjednodušenou komunikaci, zasílání novinek e-mailem našim stávajícím zákazníkům (tzv. přímý marketing, odhlášení je možné kdykoliv).
                     </p>
 
                     <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">4. Komu vaše údaje předáváme?</h2>
                     <p>
-                        Jsme vázáni mlčenlivostí, ale pro plnění objednávek používáme služby důvěryhodných spřízněných stran (externí dopravci kytic, externí účetní, nebo společnosti obstarávající provozní IT služby, např. pronajímatel serverů/platební systém). S vašimi daty třetí strany nakládají výhradně v rámci pokynů k plnění objednávky.
+                        Jsme vázáni mlčenlivostí, ale pro plnění objednávek používáme služby důvěryhodných spřízněných stran ({delivery && 'externí dopravci kytic, '}externí účetní, nebo společnosti obstarávající provozní IT služby, např. pronajímatel serverů/platební systém). S vašimi daty třetí strany nakládají výhradně v rámci pokynů k plnění objednávky.
                     </p>
 
                     <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">5. Jak dlouho vaše osobní údaje uchováváme?</h2>

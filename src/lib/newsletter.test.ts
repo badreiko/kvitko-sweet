@@ -62,6 +62,8 @@ describe('site URL and confirmation URL builders', () => {
     const confirm = newsletter.buildConfirmationEmail(url);
     expect(confirm.subject).toBe('Potvrďte odběr novinek Kvitko Sweet');
     expect(confirm.html).toContain(url);
+    expect(confirm.html).toContain('bude do 48 hodin automaticky smazána');
+    expect(confirm.html).not.toContain('nebude nikam uložena');
 
     const welcome = newsletter.buildWelcomeEmail();
     expect(welcome.subject).toBe('Vítejte v Kvitko Sweet 🌸');

@@ -1,3 +1,4 @@
+import { isHomePreview } from '@/lib/homePreview';
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
@@ -19,7 +20,12 @@ if (typeof window !== 'undefined') {
   });
 }
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')!;
+if (isHomePreview()) {
+  root.inert = true;
+  void import('./seasonPreview');
+}
+createRoot(root).render(
   <StrictMode>
     <App />
   </StrictMode>,

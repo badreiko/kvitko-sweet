@@ -5,6 +5,9 @@
  * (старые ?occasion= / ?sort= тоже понимаются — на них ведут ссылки с главной).
  */
 
+import { effectivePrice } from './pricing.mjs';
+export { effectivePrice };
+
 export interface CatalogProduct {
   id: string;
   name: string;
@@ -49,10 +52,6 @@ export interface CatalogFilters {
   /** null — без ограничения. */
   priceMin: number | null;
   priceMax: number | null;
-}
-
-export function effectivePrice(product: Pick<CatalogProduct, 'price'>): number {
-  return product.price;
 }
 
 export function originalPrice(product: Pick<CatalogProduct, 'price' | 'discountPrice'>): number | null {

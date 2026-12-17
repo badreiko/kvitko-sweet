@@ -1,3 +1,4 @@
+import { useFulfillment } from '@/context/FulfillmentContext';
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Search, SlidersHorizontal, X } from "lucide-react";
@@ -56,6 +57,7 @@ function Pill({ active, count, disabled, onClick, children }: {
 }
 
 export default function Catalog() {
+  const { delivery } = useFulfillment();
   const { category: categorySlug } = useParams<{ category?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -133,7 +135,9 @@ export default function Catalog() {
             {activeCategory ? activeCategory.name : <>Naše <span className="italic font-normal text-season-accent">nabídka</span></>}
           </h1>
           <p className="text-muted-foreground max-w-2xl md:text-lg">
-            {activeCategory?.description || "Čerstvé kytice, pokojové rostliny a dárky — svážeme ručně a doručíme po Praze od 90 minut."}
+            {activeCategory?.description || (delivery
+              ? "Čerstvé kytice, pokojové rostliny a dárky — svážeme ručně a doručíme po Praze a okolí."
+              : "Čerstvé kytice, pokojové rostliny a dárky z našeho květinářství v Nuslích.")}
           </p>
         </div>
       </section>

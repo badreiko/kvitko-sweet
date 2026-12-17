@@ -1,6 +1,10 @@
 import Layout from "@/components/layout/Layout";
+import { useSyncExternalStore } from "react";
+import { Button } from "@/components/ui/button";
+import { getCookieConsent, setCookieConsent, subscribeToConsent } from "@/lib/cookieConsent";
 
 export default function Cookies() {
+    const consent = useSyncExternalStore(subscribeToConsent, getCookieConsent);
     return (
         <Layout>
             <div className="container-custom py-24 min-h-[60vh]">
@@ -34,8 +38,15 @@ export default function Cookies() {
 
                     <h2 className="text-2xl font-serif font-semibold mt-8 mb-4">3. Jak můžete spravovat nebo odmítnout nastavení cookies?</h2>
                     <p>
-                        Výchozí nastavení povolování nebo zakazování analytických a marketingových cookies můžete upravit přímo v našem Cookie banneru, jenž se vám zobrazí při první návštěvě stránky (případně jej můžete vyvolat promazáním historie cookies).
-                        <br /><br />
+                        Nastavení můžete kdykoli změnit zde. Nezbytné cookies zůstanou aktivní.
+                    </p>
+                    <div className="my-4 flex flex-wrap items-center gap-3">
+                        <span role="status">{consent === 'accepted' ? 'Volitelné cookies jsou povoleny.' : 'Volitelné cookies jsou vypnuty.'}</span>
+                        <Button variant="outline" onClick={() => setCookieConsent(consent === 'accepted' ? 'declined' : 'accepted')}>
+                            {consent === 'accepted' ? 'Odvolat souhlas' : 'Povolit volitelné cookies'}
+                        </Button>
+                    </div>
+                    <p>
                         Ukládání všech cookies (včetně těch technických) můžete také kompletně zablokovat přímo v nastavení vašeho webového prohlížeče (Chrome, Safari, Firefox, Edge atd.). Upozorňujeme však, že pokud v prohlížeči zakážete všechny cookies, náš web u vás nebude správně fungovat (nepůjde dokončit objednávku).
                     </p>
 

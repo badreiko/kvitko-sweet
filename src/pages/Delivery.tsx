@@ -1,19 +1,20 @@
+import { ShopInfo, WoltButton } from '@/components/ShopInfo';
+import { useFulfillment } from '@/context/FulfillmentContext';
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Truck,
+  Store,
   Clock,
   AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Layout from "@/components/layout/Layout";
 import {
-  DeliveryZone,
   DeliveryOption,
   PaymentMethod,
   FAQ,
-  getActiveDeliveryZones,
   getActiveDeliveryOptions,
   getActivePaymentMethods,
   getActiveFAQ
@@ -87,9 +88,10 @@ function FAQAccordionItem({ faq, isOpen, onClick }: { faq: FAQ, isOpen: boolean,
 }
 
 export default function Delivery() {
+  const { delivery, label, loading: pending, zones, stores } = useFulfillment();
   const [loading, setLoading] = useState(true);
-  const [pragueZones, setPragueZones] = useState<DeliveryZone[]>([]);
-  const [surroundingZones, setSurroundingZones] = useState<DeliveryZone[]>([]);
+  const pragueZones = zones.filter(zone => zone.type === 'prague');
+  const surroundingZones = zones.filter(zone => zone.type === 'surrounding');
   const [deliveryOptions, setDeliveryOptions] = useState<DeliveryOption[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [faqItems, setFaqItems] = useState<FAQ[]>([]);
@@ -98,34 +100,24 @@ export default function Delivery() {
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
 
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        console.log('[Delivery] Loading data from Firebase...');
-        const [zones, options, payments, faq] = await Promise.all([
-          getActiveDeliveryZones(),
-          getActiveDeliveryOptions(),
-          getActivePaymentMethods(),
-          getActiveFAQ()
-        ]);
+    if (pending) return;
+    let cancelled = false;
+    setLoading(true);
+    Promise.all([
+      delivery ? getActiveDeliveryOptions() : [],
+      getActivePaymentMethods(),
+      delivery ? getActiveFAQ() : [],
+    ]).then(([options, payments, faq]) => {
+      if (cancelled) return;
+      setDeliveryOptions(options);
+      setPaymentMethods(payments);
+      setFaqItems(faq);
+    }).catch(error => console.error('[Delivery] Error loading data:', error))
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [delivery, pending]);
 
-        console.log('[Delivery] Loaded:', { zones: zones.length, options: options.length, payments: payments.length, faq: faq.length });
-
-        setPragueZones(zones.filter(z => z.type === 'prague'));
-        setSurroundingZones(zones.filter(z => z.type === 'surrounding'));
-        setDeliveryOptions(options);
-        setPaymentMethods(payments);
-        setFaqItems(faq);
-      } catch (error) {
-        console.error('[Delivery] Error loading data:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadData();
-  }, []);
-
-  if (loading) {
+  if (loading || pending) {
     return (
       <Layout>
         <div className="flex flex-col items-center justify-center min-h-[60vh]">
@@ -141,7 +133,7 @@ export default function Delivery() {
     );
   }
 
-  const hasNoData = pragueZones.length === 0 && surroundingZones.length === 0 &&
+  const hasNoData = delivery && pragueZones.length === 0 && surroundingZones.length === 0 &&
     deliveryOptions.length === 0 && paymentMethods.length === 0 && faqItems.length === 0;
 
   return (
@@ -158,17 +150,25 @@ export default function Delivery() {
             transition={{ duration: 0.6 }}
           >
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-background border border-border/50 text-sm font-medium text-muted-foreground mb-6 shadow-sm">
-              <Truck className="h-4 w-4 text-primary" /> Rychle a spolehlivě
+              {delivery ? (
+                <><Truck className="h-4 w-4 text-primary" /> Rychle a spolehlivě</>
+              ) : (
+                <><Store className="h-4 w-4 text-primary" /> Praha 4 · Nusle</>
+              )}
             </div>
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-serif font-bold mb-6 text-foreground tracking-tight balance-text">
-              Doručení a <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent italic font-light pr-2">Platba</span>
+              {label} a <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent italic font-light pr-2">Platba</span>
             </h1>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-              Nabízíme spolehlivé doručení po Praze a okolí. Vyberte si způsob předání a platby, který vám nejvíce vyhovuje.
+              {delivery ? 'Vyberte si způsob předání a platby, který vám nejvíce vyhovuje.'
+                : stores.length ? 'Kytici si objednejte online a vyzvedněte v naší prodejně.' : 'Najdete nás v Praze 4 v Nuslích.'}
             </p>
           </motion.div>
         </div>
       </section>
+
+      {!delivery ? <section className="container-custom max-w-2xl pt-12"><ShopInfo /></section>
+        : <div className="container-custom text-center mt-6"><WoltButton /></div>}
 
       {/* No Data Message */}
       {hasNoData && (
@@ -191,7 +191,7 @@ export default function Delivery() {
           <div className="container-custom max-w-5xl space-y-24">
 
             {/* Delivery Advantages */}
-            {deliveryOptions.length > 0 && (
+            {delivery && deliveryOptions.length > 0 && (
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -400,7 +400,7 @@ export default function Delivery() {
             )}
 
             {/* FAQ Custom Accordion */}
-            {faqItems.length > 0 && (
+            {delivery && faqItems.length > 0 && (
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -439,7 +439,7 @@ export default function Delivery() {
           <h2 className="text-4xl font-serif font-bold mb-6">Máte vybráno?</h2>
           <p className="text-lg text-muted-foreground mb-10 leading-relaxed">
             Objevte naše hotové kolekce, nebo si vytvořte kytici přesně podle svých představ.
-            S doručením si starosti dělat nemusíte, my se o vše postaráme.
+            {delivery && ' S doručením si starosti dělat nemusíte, my se o vše postaráme.'}
           </p>
           <div className="flex flex-col sm:flex-row gap-5 justify-center">
             <Button size="lg" className="rounded-full px-8 shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all h-14 text-base" asChild>

@@ -11,6 +11,7 @@ import {
 import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
 import { BlogProvider } from "./context/BlogContext";
+import { FulfillmentProvider } from './context/FulfillmentContext';
 import { SiteThemeProvider } from "./context/SiteThemeContext";
 import SmoothScroll from "./components/SmoothScroll";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -148,12 +149,14 @@ export default function App() {
         <AuthProvider>
           <CartProvider>
             <SiteThemeProvider>
+            <FulfillmentProvider>
             <BlogProvider>
               <ErrorBoundary>
                 <Toaster position="top-right" />
                 {router}
               </ErrorBoundary>
             </BlogProvider>
+            </FulfillmentProvider>
             </SiteThemeProvider>
           </CartProvider>
         </AuthProvider>

@@ -1,15 +1,38 @@
-import { useState, useEffect, useRef } from "react";
+import { useSiteTheme } from '@/context/SiteThemeContext';
+import { useFulfillment } from '@/context/FulfillmentContext';
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Facebook, Instagram, Mail, MapPin, Phone, Loader2 } from "lucide-react";
+import { ChevronDown, Facebook, Instagram, Mail, MapPin, Phone, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import Logo from "./Logo";
-import { getSiteSettings, SiteSettings, defaultSettings } from "@/firebase/services/settingsService";
+import { defaultSettings } from "@/firebase/services/settingsService";
 import { toast } from "sonner";
 
+function FooterGroup({ title, children }: { title: string; children: ReactNode }) {
+  const { presentation, mobile } = useSiteTheme();
+  if (presentation?.optimized && mobile) {
+    return (
+      <details className="group border-t">
+        <summary className="flex items-center justify-between py-3 font-serif font-bold text-lg">
+          {title}<ChevronDown className="size-4 group-open:rotate-180" />
+        </summary>
+        <div className="pb-4">{children}</div>
+      </details>
+    );
+  }
+  return (
+    <div className="lg:col-span-1">
+      <h3 className="text-lg font-serif font-bold mb-5">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
 const Footer = () => {
-  const [settings, setSettings] = useState<SiteSettings>(defaultSettings);
+  const { label: fulfillmentLabel, rows, address } = useFulfillment();
+  const settings = useSiteTheme().settings ?? defaultSettings;
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const [companyFax, setCompanyFax] = useState("");
   const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
@@ -81,20 +104,9 @@ const Footer = () => {
     }
   };
 
-  useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        const data = await getSiteSettings();
-        setSettings(data);
-      } catch (error) {
-        console.error("Error loading footer settings:", error);
-      }
-    };
-    loadSettings();
-  }, []);
 
   return (
-    <footer className="bg-muted/50 border-t border-border/50 pt-16 pb-6 relative overflow-hidden">
+    <footer className="shop-footer bg-muted/50 border-t border-border/50 pt-16 pb-6 relative overflow-hidden">
       {/* Скрытый заголовок секции — нужен для корректной иерархии h1→h2→h3
           и accessibility (Lighthouse heading-order). */}
       <h2 className="sr-only">Informace v patičce</h2>
@@ -125,8 +137,7 @@ const Footer = () => {
           </div>
 
           {/* Quick Links */}
-          <div className="lg:col-span-1">
-            <h3 className="text-lg font-serif font-bold mb-5">Rychlé odkazy</h3>
+          <FooterGroup title="Rychlé odkazy">
             <ul className="space-y-2">
               <li>
                 <Link to="/catalog" className="text-muted-foreground hover:text-foreground transition-colors">
@@ -140,7 +151,7 @@ const Footer = () => {
               </li>
               <li>
                 <Link to="/delivery" className="text-muted-foreground hover:text-foreground transition-colors">
-                  Doručení
+                  {fulfillmentLabel}
                 </Link>
               </li>
               <li>
@@ -150,25 +161,20 @@ const Footer = () => {
               </li>
               <li>
                 <Link to="/contact" className="text-muted-foreground hover:text-foreground transition-colors">
-                  O nás
-                </Link>
-              </li>
-              <li>
-                <Link to="/contact" className="text-muted-foreground hover:text-foreground transition-colors">
                   Kontakt
                 </Link>
               </li>
             </ul>
-          </div>
+          </FooterGroup>
 
           {/* Contact */}
-          <div className="lg:col-span-1">
+          <div className="shop-contacts lg:col-span-1">
             <h3 className="text-lg font-serif font-bold mb-5">Kontakt</h3>
             <ul className="space-y-3">
               <li className="flex items-start gap-3">
                 <MapPin className="h-5 w-5 text-primary shrink-0 mt-0.5" />
                 <span className="text-muted-foreground">
-                  {settings.address || "Adresa není nastavena"}
+                  {address || "Adresa není nastavena"}
                 </span>
               </li>
               {settings.contactPhone?.trim() && <li className="flex items-center gap-3">
@@ -186,25 +192,21 @@ const Footer = () => {
             </ul>
             <div className="mt-4">
               <h4 className="font-medium mb-2">Otevírací doba</h4>
-              <p className="text-muted-foreground">Po-Pá: {settings.openingHours?.weekdays || "9:00 - 19:00"}</p>
-              <p className="text-muted-foreground">So: {settings.openingHours?.saturday || "9:00 - 17:00"}</p>
-              <p className="text-muted-foreground">Ne: {settings.openingHours?.sunday || "10:00 - 15:00"}</p>
+              {rows.map(({ short, hours }) => <p key={short} className="text-muted-foreground">{short}: {hours}</p>)}
             </div>
           </div>
 
           {/* Billing Info */}
-          <div className="lg:col-span-1">
-            <h3 className="text-lg font-serif font-bold mb-5">Fakturační údaje</h3>
+          <FooterGroup title="Fakturační údaje">
             <div className="space-y-2 text-muted-foreground text-sm">
               {settings.companyIco && <p>IČO: {settings.companyIco}</p>}
               {settings.companyDic && <p>DIČ: {settings.companyDic}</p>}
               {settings.companyRegistry && <p className="leading-relaxed mt-2">{settings.companyRegistry}</p>}
             </div>
-          </div>
+          </FooterGroup>
 
           {/* Newsletter */}
-          <div className="lg:col-span-1">
-            <h3 className="text-lg font-serif font-bold mb-5">Odběr novinek</h3>
+          <FooterGroup title="Odběr novinek">
             <p className="text-muted-foreground mb-4 leading-relaxed">
               Přihlaste se k odběru novinek a jako první se dozvíte o nových kyticích a sezónních kolekcích.
             </p>
@@ -235,7 +237,7 @@ const Footer = () => {
                 )}
               </Button>
             </form>
-          </div>
+          </FooterGroup>
         </div>
 
         <Separator className="my-6" />

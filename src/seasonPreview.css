@@ -1,0 +1,231 @@
+/* Общие стили витрины и предпросмотра. Активны только для выбранного оформления. */
+:root[data-preview-style][data-theme-palette="spring"] {
+  --petal-ink: #315d40;
+  --petal-tint: #f5ccd6;
+  --petal-trim: #b85d78;
+  --sprig: url("./assets/hero-scenes/spring-cherry.webp");
+  --bloom: url("./assets/hero-scenes/spring-ranunculus.webp");
+}
+:root[data-preview-style][data-theme-palette="summer"] {
+  --petal-ink: #18564f;
+  --petal-tint: #a4dada;
+  --petal-trim: #b67a29;
+  --sprig: url("./assets/hero-scenes/summer-wheat.webp");
+  --bloom: url("./assets/hero-scenes/summer-daisies.webp");
+}
+:root[data-preview-style][data-theme-palette="autumn"] {
+  --petal-ink: #692d32;
+  --petal-tint: #f3c28d;
+  --petal-trim: #a45832;
+  --sprig: url("./assets/hero-scenes/autumn-maple.webp");
+  --bloom: url("./assets/hero-scenes/autumn-rosehip.webp");
+}
+:root[data-preview-style][data-theme-palette="winter"] {
+  --petal-ink: #294d5c;
+  --petal-tint: #bbd4e6;
+  --petal-trim: #678998;
+  --sprig: url("./assets/hero-scenes/winter-eucalyptus.webp");
+  --bloom: url("./assets/hero-scenes/winter-thistle.webp");
+}
+:root[data-preview-style][data-theme-palette="halloween"] {
+  --petal-ink: #423243;
+  --petal-tint: #f2bb83;
+  --petal-trim: #b75a1d;
+  --sprig: url("./assets/hero-scenes/bat.webp");
+  --bloom: url("./assets/hero-scenes/burgundy-leaf.webp");
+}
+:root[data-preview-style][data-theme-palette="christmas"] {
+  --petal-ink: #10392c;
+  --petal-tint: #e6cea2;
+  --petal-trim: #aa7a36;
+  --sprig: url("./assets/hero-scenes/noel-fir.webp");
+  --bloom: url("./assets/hero-scenes/noel-berries.webp");
+}
+
+:root[data-preview-style] {
+  --shop-ink: var(--petal-ink);
+  --shop-wash: color-mix(in srgb, var(--petal-tint) 36%, var(--theme-bg));
+  --shop-edge: color-mix(in srgb, var(--petal-trim) 38%, transparent);
+  --shop-shadow: color-mix(in srgb, var(--petal-ink) 13%, transparent);
+}
+:root.dark[data-preview-style] {
+  --shop-ink: var(--theme-accent);
+  --shop-wash: color-mix(in srgb, var(--petal-tint) 11%, var(--theme-bg));
+}
+
+/* Шапка остаётся полупрозрачной при прокрутке. */
+[data-preview-style] .shop-header {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--theme-bg) 92%, transparent) 20%,
+    color-mix(in srgb, var(--shop-wash) 91%, transparent));
+  border-color: var(--shop-edge);
+  color: var(--shop-ink);
+}
+[data-preview-style] .shop-brand { position: relative; }
+[data-preview-style] .shop-brand::after,
+[data-preview-style] .shop-footer::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background: var(--sprig) center / contain no-repeat;
+  width: 2.45rem;
+  height: 2.45rem;
+  left: calc(100% + .5rem);
+  transform: rotate(20deg);
+}
+@media (max-width: 1090px) {
+  [data-preview-style] .shop-header .shop-brand::after { display: none; }
+}
+[data-preview-style] .shop-header nav li > :is(a, button).group {
+  position: relative;
+  background: transparent;
+  color: inherit;
+}
+[data-preview-style] .shop-header nav li > .group::after {
+  content: "";
+  position: absolute;
+  inset: auto 1rem 0;
+  height: 2px;
+  background: var(--petal-trim);
+  transform: scaleX(0);
+  transition: transform .22s ease-out;
+}
+[data-preview-style] .shop-header nav li > .group:is([aria-current], [data-state="open"], [data-preview-hover], :hover, :focus-visible)::after {
+  transform: scaleX(1);
+}
+[data-preview-style] .shop-header .bg-popover,
+[data-preview-style] .shop-mobile-menu {
+  background: linear-gradient(145deg, var(--theme-bg) 45%, var(--shop-wash));
+  border-color: var(--shop-edge);
+  box-shadow: 0 12px 32px var(--shop-shadow);
+}
+[data-preview-style] .shop-mobile-menu nav a,
+[data-preview-style] .shop-header .bg-popover a {
+  color: var(--shop-ink);
+  border-color: var(--shop-edge);
+}
+[data-preview-style] .shop-mobile-menu nav a[aria-current] {
+  border-color: var(--petal-trim);
+  font-weight: 600;
+}
+[data-preview-style] .shop-actions > :is(button,a):is(:hover,[data-preview-hover]),
+[data-preview-style] .shop-header .bg-popover a:is(:hover, :focus-visible, [data-preview-hover]),
+[data-preview-style] .shop-mobile-menu nav a:is(:hover,[data-preview-hover]) {
+  background: var(--shop-wash);
+  color: var(--shop-ink);
+}
+
+/* Только кнопки и карточки. Цвета цен, статусов и уведомлений остаются штатными. */
+[data-preview-style] :is(main, .shop-footer, .shop-mobile-menu) :is(button,a).bg-primary,
+[data-preview-style] .shop-count {
+  background-color: var(--petal-ink);
+  color: #fffaf3;
+  box-shadow: 0 4px 12px var(--shop-shadow);
+}
+[data-preview-style] :is(main, .shop-mobile-menu) :is(button,a).border.shadow-sm {
+  border-color: var(--shop-edge);
+  color: var(--shop-ink);
+}
+[data-preview-style] .shop-product {
+  border-color: color-mix(in srgb, var(--petal-trim) 23%, transparent);
+}
+[data-preview-style] .shop-product:is(:hover,[data-preview-hover]),
+[data-preview-style] :is(main, .shop-footer, .shop-mobile-menu) :is(button,a).bg-primary:is(:hover,:focus-visible,[data-preview-hover]) {
+  box-shadow: 0 8px 22px var(--shop-shadow), 0 0 0 1px var(--shop-edge);
+}
+[data-preview-style] :is(button,a).bg-primary[data-preview-hover] {
+  filter: brightness(1.13);
+}
+[data-preview-style] :is(button,a).border.shadow-sm[data-preview-hover] {
+  background-color: var(--shop-wash);
+}
+[data-preview-style] .shop-benefits {
+  border-color: var(--shop-edge);
+  background: linear-gradient(105deg, var(--shop-wash), var(--theme-bg) 55%, var(--theme-blush));
+}
+[data-preview-style] .benefit-icon {
+  background: linear-gradient(135deg, var(--theme-bg), var(--shop-wash));
+  box-shadow: inset 0 0 0 1px var(--shop-edge), 0 4px 12px var(--shop-shadow);
+}
+[data-preview-style] :is(.shop-benefits h3, .benefit-icon svg, .shop-footer h3, .shop-footer svg.text-primary, .shop-footer a:hover) {
+  color: var(--shop-ink);
+}
+[data-preview-style] .shop-footer {
+  border-color: var(--shop-edge);
+  background: linear-gradient(115deg, var(--theme-bg) 34%, var(--shop-wash));
+}
+[data-preview-style] .shop-footer::before {
+  inset: -.65rem 2% auto auto;
+  width: 7rem;
+  height: 4.5rem;
+  transform: rotate(60deg);
+}
+[data-preview-style] .shop-footer input {
+  min-width: 0;
+  border-color: var(--shop-edge);
+}
+
+/* Дополнительный акцент только в праздничном режиме. */
+[data-preview-style="festive"] .shop-brand::after,
+[data-preview-style="festive"] .shop-footer::before {
+  background: var(--bloom) bottom right / 48% 52% no-repeat, var(--sprig) center / contain no-repeat;
+}
+[data-preview-style="festive"] .shop-header {
+  box-shadow: inset 0 -1px var(--shop-edge), 0 3px 14px var(--shop-shadow);
+}
+[data-preview-style="festive"] .hero-scene-copy a.bg-primary {
+  box-shadow: 0 5px 16px var(--shop-shadow), 0 0 0 3px var(--theme-bg), 0 0 0 4px var(--shop-edge);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-preview-style="festive"] .shop-brand::after {
+    transform-origin: 30% 85%;
+    animation: preview-sprig 4s ease-in-out 2;
+  }
+}
+@keyframes preview-sprig {
+  0%, 100% { transform: rotate(20deg); }
+  45% { transform: rotate(10deg) translateY(-2px); }
+  72% { transform: rotate(23deg); }
+}
+
+/* Только вариант сравнения в сезонном окне. Исходная версия сохраняет свои размеры. */
+[data-preview-optimized] :is(#season-picks, #season-atelier) {
+  scroll-margin-top: 5rem;
+}
+[data-preview-optimized] #season-picks h2 { margin-bottom: 0; }
+[data-preview-optimized] #season-picks .mb-10 { margin-bottom: 1.5rem; }
+[data-preview-optimized] [data-preview-block="closing"] section {
+  padding-block: 2.5rem;
+}
+[data-preview-optimized] [data-preview-block="closing"] h2 {
+  font-size: clamp(2.2rem, 4.65vw, 4rem);
+  margin-bottom: 1.5rem;
+}
+[data-preview-optimized] [data-preview-block="closing"] .season-eyebrow { margin-bottom: .9rem; }
+[data-preview-optimized] [data-preview-block="closing"] section > img { width: 10rem; }
+[data-preview-optimized] [data-preview-block="closing"] .rounded-t-full { top: .85rem; }
+[data-preview-optimized]:is([data-theme-palette="spring"],[data-theme-palette="summer"])
+  [data-preview-block]:not([data-preview-block="hero"],[data-preview-block="closing"]) {
+  --theme-blush: color-mix(in srgb, var(--theme-bg) 48%, var(--theme-warm));
+}
+[data-preview-optimized][data-theme-palette="autumn"] .shop-header .shop-brand::after { opacity: .76; }
+[data-preview-optimized] .hero-scene-layout[data-scene="autumn-vase"]::before { opacity: .22; }
+[data-preview-optimized] .hero-scene-layout[data-scene="christmas-box"]::before { opacity: .85; }
+[data-preview-optimized] .hero-scene-layout[data-scene="christmas-box"] .hero-scene-copy a.bg-primary {
+  box-shadow: 0 5px 16px var(--shop-shadow, rgb(16 57 44 / .15));
+}
+[data-preview-optimized][data-theme-palette="halloween"] .shop-brand::after {
+  background: var(--sprig) center / 78% auto no-repeat;
+}
+@media (max-width: 767px) {
+  [data-preview-optimized] .shop-benefits h3 { font-size: .82rem; }
+  [data-preview-optimized] [data-preview-block="categories"] section { padding-block: 2rem; }
+  [data-preview-optimized] [data-preview-block="closing"] section { padding-block: 2rem; }
+  [data-preview-optimized] [data-preview-block="closing"] a.rounded-full { height: 2.85rem; }
+  [data-preview-optimized] .shop-footer { padding-top: 2rem; }
+  [data-preview-optimized] .shop-footer .container-custom > .grid { row-gap: 0; }
+  [data-preview-optimized] .shop-footer .shop-contacts { grid-row: 2; padding-block: 1.25rem; }
+  [data-preview-optimized] .shop-footer .shop-contacts h3 { margin-bottom: .6rem; }
+  [data-preview-optimized] .shop-footer summary { color: var(--shop-ink); }
+  [data-preview-optimized] .shop-footer .container-custom > div:last-child { text-align: center; }
+  [data-preview-optimized] .shop-footer .container-custom > div:last-child div { flex-wrap: wrap; justify-content: center; }
+}

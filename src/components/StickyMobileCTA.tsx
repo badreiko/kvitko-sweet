@@ -1,9 +1,11 @@
+import { useFulfillment } from '@/context/FulfillmentContext';
 // src/components/StickyMobileCTA.tsx
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowRight, Truck } from "lucide-react";
+import { ArrowRight, Store, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/context/CartContext";
+import { useSiteTheme } from "@/context/SiteThemeContext";
 
 /**
  * Плавающая нижняя панель на mobile.
@@ -16,21 +18,28 @@ import { useCart } from "@/context/CartContext";
  * Средний lift в e-commerce — 8-15% mobile-конверсии.
  */
 export function StickyMobileCTA() {
+  const { delivery } = useFulfillment();
+  const FulfillmentIcon = delivery ? Truck : Store;
   const [visible, setVisible] = useState(false);
   const location = useLocation();
   const { cart } = useCart();
+  const optimized = useSiteTheme().presentation?.optimized;
 
   useEffect(() => {
     const onScroll = () => {
       const scrolled = window.scrollY;
       const height = document.documentElement.scrollHeight - window.innerHeight;
       const progress = height > 0 ? scrolled / height : 0;
-      setVisible(progress > 0.35);
+      const footer = document.querySelector('footer');
+      const atFooter = footer && footer.getBoundingClientRect().top <= window.innerHeight;
+      const atelier = optimized && document.querySelector('[data-preview-block="atelier"] > section');
+      const atActions = atelier && atelier.getBoundingClientRect().top < window.innerHeight;
+      setVisible(progress > 0.35 && !atFooter && !atActions && height - window.scrollY > 60);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [location.pathname, optimized]);
 
   // Не показываем на маршрутах, где есть свой primary CTA / чекаут.
   const suppressedRoutes = [
@@ -56,8 +65,10 @@ export function StickyMobileCTA() {
 
   return (
     <div
-      className={`md:hidden fixed bottom-0 inset-x-0 z-40 transition-transform duration-300 ${
-        visible ? "translate-y-0" : "translate-y-full"
+      className={`md:hidden fixed inset-x-0 z-40 transition-[transform,bottom,opacity] duration-300 ${
+        visible
+          ? "bottom-[var(--cookie-banner-h,0px)] translate-y-0 opacity-100"
+          : "bottom-0 translate-y-full opacity-0 pointer-events-none"
       }`}
       aria-hidden={!visible}
       {...(!visible ? { inert: "" } as React.HTMLAttributes<HTMLDivElement> & { inert: string } : {})}
@@ -67,8 +78,8 @@ export function StickyMobileCTA() {
           <div className="flex items-center gap-2 text-xs text-muted-foreground flex-1 min-w-0">
             <div className="w-2 h-2 rounded-full bg-primary animate-pulse shrink-0" />
             <div className="flex items-center gap-1.5 min-w-0">
-              <Truck className="h-3.5 w-3.5 text-primary shrink-0" />
-              <span className="truncate">Doručení od 90 min · po Praze</span>
+              <FulfillmentIcon className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span className="truncate">{delivery ? 'Květiny s doručením' : 'Květiny v Nuslích'}</span>
             </div>
           </div>
           <Button

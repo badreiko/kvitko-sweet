@@ -1,5 +1,7 @@
+import { useFulfillment } from '@/context/FulfillmentContext';
+import { useSiteTheme } from '@/context/SiteThemeContext';
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Menu, X, ShoppingCart, User, Search, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +30,9 @@ import { useCart } from "@/context/CartContext";
 import { CartDrawer } from "@/components/CartDrawer";
 
 const Header = () => {
+  const previewMenu = useSiteTheme().previewDisplay?.menu;
+  const isHome = useLocation().pathname === '/';
+  const { label: fulfillmentLabel } = useFulfillment();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -57,23 +62,23 @@ const Header = () => {
   };
 
   return (
-    <header className="bg-background/80 backdrop-blur-md border-b border-border sticky top-0 z-40 transition-all duration-300">
+    <header className="shop-header bg-background/80 backdrop-blur-md border-b border-border sticky top-0 z-40 transition-all duration-300">
       <div className="container-custom py-4">
         <div className="flex items-center justify-between">
           {/* Logo */}
-          <Logo />
+          <Logo className="shop-brand" />
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center gap-6">
-            <NavigationMenu>
+            <NavigationMenu value={previewMenu && (previewMenu === 'desktop' ? 'catalog' : '')}>
               <NavigationMenuList>
                 <NavigationMenuItem>
                   <NavigationMenuLink asChild className={navigationMenuTriggerStyle()}>
-                    <Link to="/">Domů</Link>
+                    <Link to="/" aria-current={isHome ? 'page' : undefined}>Domů</Link>
                   </NavigationMenuLink>
                 </NavigationMenuItem>
 
-                <NavigationMenuItem>
+                <NavigationMenuItem value="catalog">
                   <NavigationMenuTrigger>Katalog</NavigationMenuTrigger>
                   <NavigationMenuContent>
                     <ul className="grid w-[400px] gap-3 p-4 md:w-[500px] md:grid-cols-2 lg:w-[600px]">
@@ -129,7 +134,7 @@ const Header = () => {
 
                 <NavigationMenuItem>
                   <NavigationMenuLink asChild className={navigationMenuTriggerStyle()}>
-                    <Link to="/delivery">Doručení</Link>
+                    <Link to="/delivery">{fulfillmentLabel}</Link>
                   </NavigationMenuLink>
                 </NavigationMenuItem>
 
@@ -149,7 +154,7 @@ const Header = () => {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-2">
+          <div className="shop-actions flex items-center gap-2">
             <Button
               variant="ghost"
               size="icon"
@@ -205,7 +210,7 @@ const Header = () => {
               <Button variant="ghost" size="icon" className="relative" aria-label="Košík">
                 <ShoppingCart aria-hidden="true" className="h-5 w-5" />
                 {itemsCount > 0 && (
-                  <Badge className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs">
+                  <Badge className="shop-count absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs">
                     {itemsCount}
                   </Badge>
                 )}
@@ -213,19 +218,22 @@ const Header = () => {
             </CartDrawer>
 
             {/* Mobile Menu Trigger */}
-            <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
+            <Sheet open={previewMenu ? previewMenu === 'mobile' : isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
               <SheetTrigger asChild>
                 <Button variant="ghost" size="icon" className="md:hidden" aria-label="Otevřít menu">
                   <Menu aria-hidden="true" className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" onCloseAutoFocus={(event) => {
+              {/* В предпросмотре оставляем портал внутри inert-корня, включая ссылки и корзину. */}
+              <SheetContent side="right" className="shop-mobile-menu" aria-describedby={undefined}
+                portalContainer={previewMenu ? document.getElementById('root') : undefined}
+                onCloseAutoFocus={(event) => {
                 if (isCartOpen) event.preventDefault();
               }}>
                 <SheetTitle className="sr-only">Menu</SheetTitle>
                 <div className="flex flex-col h-full">
                   <div className="flex items-center justify-between mb-6">
-                    <Logo showText={false} size="sm" />
+                    <Logo showText={false} size="sm" className="shop-brand" />
                   </div>
 
                   {/* User info in mobile menu */}
@@ -246,6 +254,7 @@ const Header = () => {
                   <nav className="flex flex-col gap-4">
                     <Link
                       to="/"
+                      aria-current={isHome ? 'page' : undefined}
                       className="text-lg font-medium py-2 border-b border-border"
                       onClick={() => setIsMobileMenuOpen(false)}
                     >
@@ -270,7 +279,7 @@ const Header = () => {
                       className="text-lg font-medium py-2 border-b border-border"
                       onClick={() => setIsMobileMenuOpen(false)}
                     >
-                      Doručení
+                      {fulfillmentLabel}
                     </Link>
                     <Link
                       to="/blog"

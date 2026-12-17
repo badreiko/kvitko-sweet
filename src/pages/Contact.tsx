@@ -1,5 +1,7 @@
+import { useSiteTheme } from '@/context/SiteThemeContext';
+import { useFulfillment } from '@/context/FulfillmentContext';
 import { getSafeMapEmbedUrl } from "@/lib/mapEmbed";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -13,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import Layout from "@/components/layout/Layout";
-import { getSiteSettings, SiteSettings, defaultSettings } from "@/firebase/services/settingsService";
+import { defaultSettings } from "@/firebase/services/settingsService";
 import contactSubjectGeneralIcon from "@/assets/icons/contact/contact-subject-general.webp";
 import contactSubjectOrderIcon from "@/assets/icons/contact/contact-subject-order.webp";
 import contactSubjectCustomIcon from "@/assets/icons/contact/contact-subject-custom.webp";
@@ -30,19 +32,19 @@ const subjects = [
   { value: "other", label: "Jiné", icon: contactSubjectOtherIcon },
 ];
 
-const faqItems = [
+const contactQuestions = (delivery: boolean, pickup: boolean, address: string) => [
   {
     q: "Jak dlouho dopředu je třeba objednat?",
     a: "Pro běžné objednávky doporučujeme alespoň 24 hodin předem. Pro větší akce (svatby atp.) doporučujeme rezervovat několik týdnů dopředu."
   },
-  {
+  ...(delivery ? [{
     q: "Jaké jsou možnosti doručení?",
-    a: "Doručujeme po celé Praze a okolí. Můžete si také vyzvednout osobně v naší prodejně."
-  },
-  {
-    q: "Mohu objednat na konkrétní čas?",
-    a: "Ano, nabízíme doručení v konkrétním 2hodinovém okně za příplatek. Kontaktujte nás pro více informací."
-  },
+    a: "Dostupné zóny a ceny najdete na stránce Doručení." + (pickup ? " Objednávku si můžete také vyzvednout osobně." : ""),
+  }] : []),
+  ...(pickup ? [{
+    q: "Kde si mohu vyzvednout kytici?",
+    a: "V naší prodejně na adrese " + address + ". Pokud potřebujete konkrétní čas, kontaktujte nás.",
+  }] : []),
   {
     q: "Jak dlouho vydrží vaše květiny?",
     a: "Naše květiny jsou vždy čerstvé a při správné péči vydrží 7–14 dní. Ke každé kytici přikládáme návod na péči."
@@ -50,7 +52,9 @@ const faqItems = [
 ];
 
 export default function Contact() {
-  const [settings, setSettings] = useState<SiteSettings>(defaultSettings);
+  const { delivery, stores, rows, address } = useFulfillment();
+  const settings = useSiteTheme().settings ?? defaultSettings;
+  const faqItems = contactQuestions(delivery, !!stores.length, address);
   const safeMapEmbedUrl = getSafeMapEmbedUrl(settings.mapEmbedUrl);
   const [formData, setFormData] = useState({
     name: "",
@@ -64,17 +68,6 @@ export default function Contact() {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
-  useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        const data = await getSiteSettings();
-        setSettings(data);
-      } catch (error) {
-        console.error("Failed to load settings:", error);
-      }
-    };
-    loadSettings();
-  }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -332,33 +325,37 @@ export default function Contact() {
                   </div>
                   <div>
                     <p className="font-semibold mb-1">Adresa</p>
-                    <p className="text-muted-foreground text-sm leading-relaxed">{settings.address}</p>
+                    <p className="text-muted-foreground text-sm leading-relaxed">{address}</p>
                   </div>
                 </div>
                 {/* Phone */}
-                <div className="flex items-start gap-5 py-6">
-                  <div className="bg-primary/10 w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-primary mt-0.5">
-                    <Phone className="h-5 w-5" />
+                {settings.contactPhone?.trim() && (
+                  <div className="flex items-start gap-5 py-6">
+                    <div className="bg-primary/10 w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-primary mt-0.5">
+                      <Phone className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="font-semibold mb-1">Telefon</p>
+                      <a href={`tel:${settings.contactPhone}`} className="text-muted-foreground text-sm hover:text-primary transition-colors">
+                        {settings.contactPhone}
+                      </a>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-semibold mb-1">Telefon</p>
-                    <a href={`tel:${settings.contactPhone}`} className="text-muted-foreground text-sm hover:text-primary transition-colors">
-                      {settings.contactPhone}
-                    </a>
-                  </div>
-                </div>
+                )}
                 {/* Email */}
-                <div className="flex items-start gap-5 py-6">
-                  <div className="bg-primary/10 w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-primary mt-0.5">
-                    <Mail className="h-5 w-5" />
+                {settings.contactEmail?.trim() && (
+                  <div className="flex items-start gap-5 py-6">
+                    <div className="bg-primary/10 w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-primary mt-0.5">
+                      <Mail className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="font-semibold mb-1">E-mail</p>
+                      <a href={`mailto:${settings.contactEmail}`} className="text-muted-foreground text-sm hover:text-primary transition-colors break-all">
+                        {settings.contactEmail}
+                      </a>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-semibold mb-1">E-mail</p>
-                    <a href={`mailto:${settings.contactEmail}`} className="text-muted-foreground text-sm hover:text-primary transition-colors break-all">
-                      {settings.contactEmail}
-                    </a>
-                  </div>
-                </div>
+                )}
                 {/* Opening Hours */}
                 <div className="flex items-start gap-5 pt-6">
                   <div className="bg-primary/10 w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-primary mt-0.5">
@@ -367,11 +364,7 @@ export default function Contact() {
                   <div className="flex-1">
                     <p className="font-semibold mb-3">Otevírací doba</p>
                     <div className="space-y-2 text-sm">
-                      {[
-                        { day: "Pondělí – Pátek", hours: settings.openingHours?.weekdays || "9:00 – 19:00" },
-                        { day: "Sobota", hours: settings.openingHours?.saturday || "9:00 – 17:00" },
-                        { day: "Neděle", hours: settings.openingHours?.sunday || "10:00 – 15:00" },
-                      ].map(({ day, hours }) => (
+                      {rows.map(({ day, hours }) => (
                         <div key={day} className="flex justify-between items-center">
                           <span className="text-muted-foreground">{day}</span>
                           <span className="font-medium bg-muted/50 px-2.5 py-0.5 rounded-lg text-xs">{hours}</span>

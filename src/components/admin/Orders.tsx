@@ -5,6 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { OrderStockError } from "@/lib/orderStock";
+import { lineTotal } from "@/lib/pricing.mjs";
 import {
   Search,
   Filter,
@@ -153,7 +155,7 @@ const Orders: FC = () => {
       loadOrders();
     } catch (error) {
       console.error("Error updating order status:", error);
-      toast.error("Не удалось изменить статус заказа");
+      toast.error(error instanceof OrderStockError ? error.message : "Не удалось изменить статус заказа");
     }
   };
 
@@ -393,7 +395,7 @@ const Orders: FC = () => {
                               <div className="text-sm text-muted-foreground font-medium">Количество: {item.quantity} шт.</div>
                             </div>
                           </div>
-                          <div className="font-bold text-lg">{formatPrice(item.price * item.quantity)}</div>
+                          <div className="font-bold text-lg">{formatPrice(lineTotal(item))}</div>
                         </div>
                         {/* Custom Bouquet Details */}
                         {item.isCustomBouquet && item.customBouquetData && (
@@ -402,23 +404,23 @@ const Orders: FC = () => {
                               <div>
                                 <span className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Цветы:</span>
                                 <ul className="list-disc list-inside text-sm text-foreground/90 ml-1">
-                                  {item.customBouquetData.flowers.map((f: any, i: number) => (
+                                  {item.customBouquetData.flowers.map((f, i) => (
                                     <li key={i}>{f.name} — {f.quantity} шт.</li>
                                   ))}
                                 </ul>
                               </div>
                             )}
-                            {item.customBouquetData.wrapping && (
-                              <div>
-                                <span className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Упаковка:</span>
-                                <p className="text-sm text-foreground/90 ml-1">• {item.customBouquetData.wrapping.name}</p>
-                              </div>
-                            )}
+                            <div>
+                              <span className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Упаковка:</span>
+                              <p className="text-sm text-foreground/90 ml-1">
+                                {item.customBouquetData.wrapping ? `• ${item.customBouquetData.wrapping.name}` : 'без упаковки'}
+                              </p>
+                            </div>
                             {item.customBouquetData.additionalItems && item.customBouquetData.additionalItems.length > 0 && (
                               <div>
                                 <span className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Дополнения:</span>
                                 <ul className="list-disc list-inside text-sm text-foreground/90 ml-1">
-                                  {item.customBouquetData.additionalItems.map((a: any, i: number) => (
+                                  {item.customBouquetData.additionalItems.map((a, i) => (
                                     <li key={i}>{a.name} — {a.quantity} шт.</li>
                                   ))}
                                 </ul>

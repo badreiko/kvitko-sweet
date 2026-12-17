@@ -1,3 +1,4 @@
+import { useFulfillment } from '@/context/FulfillmentContext';
 import { useState, useEffect } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -25,12 +26,14 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/context/AuthContext";
+import { lineTotal } from "@/lib/pricing.mjs";
 import { toast } from "sonner";
 import { resetPassword } from "@/firebase/services/authService";
 import Layout from "@/components/layout/Layout";
 import { getUserOrders, getUserCustomBouquets, Order, CustomBouquet } from "@/firebase/services/orderService";
 
 export default function Account() {
+  const { delivery } = useFulfillment();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const [isResettingPassword, setIsResettingPassword] = useState(false);
@@ -324,7 +327,7 @@ export default function Account() {
                             </div>
                           </div>
 
-                          <div className="space-y-6">
+                          {delivery && <div className="space-y-6">
                             <h3 className="text-lg font-medium border-b pb-2">Doručovací adresa</h3>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                               <div className="space-y-2 md:col-span-2">
@@ -371,7 +374,7 @@ export default function Account() {
                                 />
                               </div>
                             </div>
-                          </div>
+                          </div>}
 
                           <div className="pt-4">
                             <Button type="submit" disabled={isSaving} className="rounded-full px-8 h-12 shadow-md hover:shadow-lg transition-all">
@@ -437,7 +440,7 @@ export default function Account() {
                                               <span className="w-6 h-6 rounded-md bg-muted flex items-center justify-center text-xs font-medium">{item.quantity}x</span>
                                               <span className="font-medium">{item.name}</span>
                                             </div>
-                                            <span className="text-muted-foreground">{item.price * item.quantity} Kč</span>
+                                            <span className="text-muted-foreground">{lineTotal(item)} Kč</span>
                                           </li>
                                         ))}
                                       </ul>
@@ -480,7 +483,7 @@ export default function Account() {
                                   {/* Order Footer */}
                                   <div className="bg-primary/5 p-6 flex flex-col sm:flex-row justify-between items-center border-t border-primary/10 gap-4">
                                     <div className="text-sm text-muted-foreground">
-                                      Cena doručení: {order.delivery?.price || 0} Kč
+                                      {order.delivery?.type === 'pickup' ? 'Osobní odběr' : 'Cena doručení'}: {order.delivery?.price || 0} Kč
                                     </div>
                                     <div className="text-xl font-serif font-bold text-primary flex items-baseline gap-2">
                                       <span className="text-sm font-sans font-normal text-muted-foreground">Celkem:</span>
@@ -555,7 +558,7 @@ export default function Account() {
                                           <span className="w-6 h-6 rounded-md bg-primary/10 text-primary flex items-center justify-center text-xs font-medium">{flower.quantity}x</span>
                                           <span className="font-medium">{flower.name}</span>
                                         </div>
-                                        <span className="text-muted-foreground whitespace-nowrap">{flower.price * flower.quantity} Kč</span>
+                                        <span className="text-muted-foreground whitespace-nowrap">{lineTotal(flower)} Kč</span>
                                       </li>
                                     ))}
                                   </ul>
